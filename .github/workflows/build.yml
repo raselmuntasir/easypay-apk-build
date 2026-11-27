@@ -1,0 +1,39 @@
+﻿name: Build EasyPay APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Generate keystore
+        working-directory: zinipay_forwarder/android/app
+        run: |
+          if [ ! -f release.jks ]; then
+            keytool -genkey -v -keystore release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias syncpay -storepass syncpay2026 -keypass syncpay2026 -dname "CN=EasyPay, OU=Engineering, O=Rasel, L=Dhaka, ST=Dhaka, C=BD"
+          fi
+      - name: Build Release APK
+        working-directory: zinipay_forwarder
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: easypay-apk
+          path: zinipay_forwarder/build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0
+          name: EasyPay Agent v1.2.0
+          files: zinipay_forwarder/build/app/outputs/flutter-apk/app-release.apk
