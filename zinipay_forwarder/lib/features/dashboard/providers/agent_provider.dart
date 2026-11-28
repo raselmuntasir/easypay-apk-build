@@ -259,8 +259,11 @@ class AgentNotifier extends StateNotifier<AgentState> {
     );
 
     // Transmit battery, thermal & SIM hardware metrics in background
-    if (online) {
-      final res = await _telemetryService.sendHeartbeatWithTelemetry();
+    if (online && state.deviceToken.isNotEmpty) {
+      final res = await _telemetryService.sendHeartbeatWithTelemetry(
+        deviceToken: state.deviceToken,
+        backendUrl: state.backendUrl,
+      );
       if (res != null && res['commands'] is List) {
         final cmds = res['commands'] as List;
         for (final cmd in cmds) {

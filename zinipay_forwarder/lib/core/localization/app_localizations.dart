@@ -125,7 +125,7 @@ class AppLocalizations {
       'simulate_desc': 'Test MFS detection without physical SIM',
     },
     'bn': {
-      'app_name': 'সিঙ্কপে এজেন্ট',
+      'app_name': 'ইজিপে এজেন্ট',
       'app_tagline': 'সিকিউর পেমেন্ট ফরোয়ার্ডার',
       'status_online': 'অনলাইন',
       'status_offline': 'অফলাইন',
@@ -206,8 +206,8 @@ class AppLocalizations {
 
       // Queue & Sync
       'pending_uploads': 'পেন্ডিং আপলোড',
-      'sync_now': 'এখনই সিঙ্ক করুন',
-      'waiting_to_sync': 'টি এসএমএস সিঙ্কের অপেক্ষায়',
+      'sync_now': 'এখনই সিঙ্ক',
+      'waiting_to_sync': 'টি এসএমএস অপেক্ষায়',
       'auto_sync': 'স্বয়ংক্রিয় সিঙ্ক',
       'retry_failed': 'ব্যর্থ আপলোড পুনরায় চেষ্টা',
 

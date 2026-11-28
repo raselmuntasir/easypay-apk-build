@@ -20,8 +20,8 @@ android {
         applicationId = "dev.rasel.easypay"
         minSdk = maxOf(flutter.minSdkVersion, 21) // Android 5.0 Lollipop (required by flutter_secure_storage)
         targetSdk = 34 // Android 14 (Universal Production Compatibility)
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.4.2"
 
         ndk {
             abiFilters.clear()

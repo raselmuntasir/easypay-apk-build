@@ -45,13 +45,21 @@ class SmsListenerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+            if (messages.isNullOrEmpty()) return
 
             val simSlot = extractSimSlot(intent)
             val carrier = extractCarrier(context, simSlot)
 
+            // Concatenate multi-part SMS PDUs per sender so long MFS SMS (>160 chars or Unicode) are never split in half
+            val groupedBodies = LinkedHashMap<String, StringBuilder>()
             for (sms in messages) {
                 val sender = sms.displayOriginatingAddress ?: ""
-                val body = sms.displayMessageBody ?: ""
+                val part = sms.displayMessageBody ?: ""
+                groupedBodies.getOrPut(sender) { StringBuilder() }.append(part)
+            }
+
+            for ((sender, bodyBuilder) in groupedBodies) {
+                val body = bodyBuilder.toString()
 
                 // RT-16: Never log raw SMS/OTP bodies to Android logcat
                 Log.d(TAG, "Incoming SMS (Slot $simSlot, Carrier $carrier) from $sender [body redacted]")
@@ -129,7 +137,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.setRequestProperty("X-App-Version", "1.4.1")
+                conn.setRequestProperty("X-App-Version", "1.4.2")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -141,7 +149,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                     put("sim_slot", simSlot)
                     put("carrier", carrier)
                     put("source", "SMS")
-                    put("app_version", "1.4.1")
+                    put("app_version", "1.4.2")
                     put("received_at", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date()))
                 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../services/telephony_channel_service.dart';
 import '../providers/agent_provider.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -73,6 +74,12 @@ class DashboardScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Live SMS Permission Guard Banner (detects Android 13-15 restricted permission lock)
+              _SmsPermissionBanner(
+                language: agentState.language,
+                onResync: () => notifier.resyncRecentSms(minutes: 120),
+              ),
+
               // Paired Merchant Banner
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -268,14 +275,17 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Device ID: ${agentState.deviceId}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade500,
-                            fontFamily: 'monospace',
+                        Expanded(
+                          child: Text(
+                            'Device ID: ${agentState.deviceId}',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade500,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                         ),
                       ],
@@ -378,35 +388,39 @@ class DashboardScreen extends ConsumerWidget {
               // Offline Queue Card
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.all(14.0),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            loc.tr('pending_uploads'),
-                            style: const TextStyle(fontSize: 13, color: Colors.grey),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${agentState.offlineQueue.length} ${loc.tr('waiting_to_sync')}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: agentState.offlineQueue.isNotEmpty
-                                  ? const Color(0xFFF59E0B)
-                                  : const Color(0xFF10B981),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              loc.tr('pending_uploads'),
+                              style: const TextStyle(fontSize: 13, color: Colors.grey),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              '${agentState.offlineQueue.length} ${loc.tr('waiting_to_sync')}',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: agentState.offlineQueue.isNotEmpty
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFF10B981),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 10),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF6366F1),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                         onPressed: agentState.isSyncing ? null : () => notifier.syncNow(),
@@ -417,7 +431,7 @@ class DashboardScreen extends ConsumerWidget {
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                               )
                             : const Icon(Icons.sync, size: 16),
-                        label: Text(loc.tr('sync_now')),
+                        label: Text(loc.tr('sync_now'), style: const TextStyle(fontSize: 13)),
                       ),
                     ],
                   ),
@@ -507,10 +521,15 @@ class _MetricCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600),
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600),
+                ),
               ),
+              const SizedBox(width: 4),
               Icon(icon, size: 18, color: color),
             ],
           ),
@@ -518,6 +537,128 @@ class _MetricCard extends StatelessWidget {
           Text(
             value,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmsPermissionBanner extends StatefulWidget {
+  final String language;
+  final Future<int> Function() onResync;
+
+  const _SmsPermissionBanner({
+    required this.language,
+    required this.onResync,
+  });
+
+  @override
+  State<_SmsPermissionBanner> createState() => _SmsPermissionBannerState();
+}
+
+class _SmsPermissionBannerState extends State<_SmsPermissionBanner> with WidgetsBindingObserver {
+  final TelephonyChannelService _telephony = TelephonyChannelService();
+  bool _smsGranted = true;
+  bool _checked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkPermission();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPermission();
+    }
+  }
+
+  Future<void> _checkPermission() async {
+    final granted = await _telephony.isSmsPermissionGranted();
+    if (!mounted) return;
+    setState(() {
+      _smsGranted = granted;
+      _checked = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_checked || _smsGranted) return const SizedBox.shrink();
+    final isBn = widget.language == 'bn';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isBn ? 'SMS পারমিশন বন্ধ আছে!' : 'SMS Permission Required!',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: Color(0xFFEF4444),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isBn
+                ? 'Android 13-15 ফোনে App Info খুলে উপরের ডান কোণার ⋮ মেনু → "Allow restricted settings" অন করুন, তারপর Permissions → SMS → Allow দিন।'
+                : 'On Android 13-15, open App Settings → tap top-right ⋮ menu → "Allow restricted settings", then enable Permissions → SMS → Allow.',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade300, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEF4444),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: () async {
+                  await _telephony.requestSmsPermissions();
+                  await Future.delayed(const Duration(milliseconds: 500));
+                  await _checkPermission();
+                },
+                icon: const Icon(Icons.sms, size: 15),
+                label: Text(isBn ? 'SMS পারমিশন দিন' : 'Allow SMS', style: const TextStyle(fontSize: 12)),
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFF59E0B),
+                  side: const BorderSide(color: Color(0xFFF59E0B)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: () => _telephony.openAppSettings(),
+                icon: const Icon(Icons.settings, size: 15),
+                label: Text(isBn ? 'App Settings খুলুন' : 'Open App Settings', style: const TextStyle(fontSize: 12)),
+              ),
+            ],
           ),
         ],
       ),

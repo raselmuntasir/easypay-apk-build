@@ -100,7 +100,7 @@ class MfsNotificationListener : NotificationListenerService() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.setRequestProperty("X-App-Version", "1.4.1")
+                conn.setRequestProperty("X-App-Version", "1.4.2")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -110,7 +110,7 @@ class MfsNotificationListener : NotificationListenerService() {
                     put("sms", "$title: $body")
                     put("sender", provider)
                     put("source", "APP_NOTIFICATION")
-                    put("app_version", "1.4.1")
+                    put("app_version", "1.4.2")
                     put("received_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
                 }
 

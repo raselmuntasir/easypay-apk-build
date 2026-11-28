@@ -82,10 +82,20 @@ class TelemetryService {
   }
 
   /// Sends periodic heartbeat with attached hardware telemetry
-  Future<Map<String, dynamic>?> sendHeartbeatWithTelemetry() async {
+  Future<Map<String, dynamic>?> sendHeartbeatWithTelemetry({
+    String? deviceToken,
+    String? backendUrl,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('zp_device_token') ?? 'token_phone_primary';
-    final baseUrl = prefs.getString('zp_backend_url') ?? AppConfig.defaultProductionBackendUrl;
+    final token = (deviceToken != null && deviceToken.trim().isNotEmpty)
+        ? deviceToken.trim()
+        : (prefs.getString('zp_device_token') ?? '');
+    if (token.isEmpty) return null;
+
+    final baseUrl = (backendUrl != null && backendUrl.trim().isNotEmpty)
+        ? backendUrl.trim()
+        : (prefs.getString('zp_backend_url') ?? AppConfig.defaultProductionBackendUrl);
+    if (!AppConfig.isTrustedBackendUrl(baseUrl)) return null;
 
     final telemetry = await sampleTelemetry();
 
@@ -97,6 +107,7 @@ class TelemetryService {
       'device_name': telemetry.deviceName.isNotEmpty ? telemetry.deviceName : (prefs.getString('zp_device_name') ?? ''),
       'device_model': telemetry.deviceModel,
       'android_version': telemetry.androidVersion,
+      'app_version': AppConfig.appVersion,
       'battery_level': telemetry.batteryLevel,
       'is_charging': telemetry.isCharging,
       'charger_type': telemetry.chargerType,
@@ -113,6 +124,7 @@ class TelemetryService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
+          'X-App-Version': AppConfig.appVersion,
         },
         body: jsonEncode(payload),
       ).timeout(const Duration(seconds: 10));

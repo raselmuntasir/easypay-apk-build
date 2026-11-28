@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
+import '../../services/telephony_channel_service.dart';
 import '../dashboard/presentation/agent_shell.dart';
 import '../dashboard/providers/agent_provider.dart';
 
@@ -11,36 +12,56 @@ class PermissionScreen extends ConsumerStatefulWidget {
   ConsumerState<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends ConsumerState<PermissionScreen> {
+class _PermissionScreenState extends ConsumerState<PermissionScreen> with WidgetsBindingObserver {
+  final TelephonyChannelService _telephony = TelephonyChannelService();
   bool _smsGranted = false;
   bool _notificationsGranted = false;
-  bool _backgroundGranted = false;
-  bool _batteryGranted = false;
+  bool _batteryRequested = false;
 
-  bool get _allGranted =>
-      _smsGranted && _notificationsGranted && _backgroundGranted && _batteryGranted;
+  bool get _readyToContinue => _smsGranted;
 
-  void _grantAll() {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshPermissions();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshPermissions();
+    }
+  }
+
+  Future<void> _refreshPermissions() async {
+    final sms = await _telephony.isSmsPermissionGranted();
+    final notif = await _telephony.isNotificationListenerEnabled();
+    if (!mounted) return;
     setState(() {
-      _smsGranted = true;
-      _notificationsGranted = true;
-      _backgroundGranted = true;
-      _batteryGranted = true;
+      _smsGranted = sms;
+      _notificationsGranted = notif;
     });
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('All telephony and background permissions granted'),
-        backgroundColor: Color(0xFF10B981),
-      ),
-    );
-
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const AgentShell()),
+  Future<void> _requestSms() async {
+    await _telephony.requestSmsPermissions();
+    await Future.delayed(const Duration(milliseconds: 500));
+    await _refreshPermissions();
+    if (!_smsGranted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Android 13-15: Open App Settings -> top-right ⋮ -> Allow restricted settings -> Permissions -> SMS -> Allow'),
+          duration: Duration(seconds: 5),
+        ),
       );
-    });
+    }
   }
 
   @override
@@ -55,111 +76,109 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(20.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 loc.tr('required_permissions'),
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 loc.tr('permission_desc'),
-                style: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                style: TextStyle(color: Colors.grey.shade400, fontSize: 13),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
 
-              // Device Status Card
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: _allGranted
+                  color: _readyToContinue
                       ? const Color(0xFF10B981).withValues(alpha: 0.12)
                       : const Color(0xFFEF4444).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _allGranted ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                    color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      _allGranted ? Icons.check_circle : Icons.warning,
-                      color: _allGranted ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                      _readyToContinue ? Icons.check_circle : Icons.warning,
+                      color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
                     ),
                     const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Device Status',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
-                        ),
-                        Text(
-                          _allGranted ? 'READY' : loc.tr('status_not_ready'),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: _allGranted ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Device Status', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text(
+                            _readyToContinue ? 'READY' : loc.tr('status_not_ready'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
 
-              // Permission rows
               _PermissionRow(
                 title: loc.tr('sms_access'),
                 isGranted: _smsGranted,
                 grantedLabel: loc.tr('granted'),
                 neededLabel: loc.tr('required'),
-                onToggle: (v) => setState(() => _smsGranted = v),
+                onTap: _requestSms,
               ),
               _PermissionRow(
                 title: loc.tr('notifications'),
                 isGranted: _notificationsGranted,
                 grantedLabel: loc.tr('granted'),
-                neededLabel: loc.tr('required'),
-                onToggle: (v) => setState(() => _notificationsGranted = v),
-              ),
-              _PermissionRow(
-                title: loc.tr('background_activity'),
-                isGranted: _backgroundGranted,
-                grantedLabel: loc.tr('granted'),
                 neededLabel: loc.tr('needs_setup'),
-                onToggle: (v) => setState(() => _backgroundGranted = v),
+                onTap: () => _telephony.openNotificationListenerSettings(),
               ),
               _PermissionRow(
                 title: loc.tr('battery_optimization'),
-                isGranted: _batteryGranted,
+                isGranted: _batteryRequested,
                 grantedLabel: loc.tr('granted'),
                 neededLabel: loc.tr('needs_setup'),
-                onToggle: (v) => setState(() => _batteryGranted = v),
+                onTap: () async {
+                  await _telephony.requestBatteryOptimization();
+                  if (mounted) setState(() => _batteryRequested = true);
+                },
+              ),
+
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _telephony.openAppSettings(),
+                icon: const Icon(Icons.settings, size: 16),
+                label: const Text('Open App Settings (Android 13-15 Restricted Settings)'),
               ),
 
               const Spacer(),
 
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _allGranted ? const Color(0xFF10B981) : const Color(0xFF6366F1),
+                  backgroundColor: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFF6366F1),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-                onPressed: _allGranted
-                    ? () {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(builder: (_) => const AgentShell()),
-                        );
-                      }
-                    : _grantAll,
+                onPressed: () {
+                  Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(builder: (_) => const AgentShell()),
+                  );
+                },
                 child: Text(
-                  _allGranted ? 'Continue to Dashboard' : loc.tr('grant_permissions'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  _readyToContinue ? 'Continue to Dashboard' : 'Continue Anyway',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               ),
             ],
@@ -175,21 +194,21 @@ class _PermissionRow extends StatelessWidget {
   final bool isGranted;
   final String grantedLabel;
   final String neededLabel;
-  final ValueChanged<bool> onToggle;
+  final VoidCallback onTap;
 
   const _PermissionRow({
     required this.title,
     required this.isGranted,
     required this.grantedLabel,
     required this.neededLabel,
-    required this.onToggle,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(10),
@@ -198,9 +217,12 @@ class _PermissionRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          Expanded(
+            child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          ),
+          const SizedBox(width: 8),
           InkWell(
-            onTap: () => onToggle(!isGranted),
+            onTap: onTap,
             borderRadius: BorderRadius.circular(20),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -215,7 +237,7 @@ class _PermissionRow extends StatelessWidget {
                 style: TextStyle(
                   color: isGranted ? const Color(0xFF10B981) : Colors.amber,
                   fontWeight: FontWeight.bold,
-                  fontSize: 13,
+                  fontSize: 12,
                 ),
               ),
             ),

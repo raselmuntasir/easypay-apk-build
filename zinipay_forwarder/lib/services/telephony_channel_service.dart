@@ -81,6 +81,33 @@ class TelephonyChannelService {
     } catch (_) {}
   }
 
+  /// Checks if RECEIVE_SMS & READ_SMS runtime permissions are granted
+  Future<bool> isSmsPermissionGranted() async {
+    try {
+      final res = await _methodChannel.invokeMethod<bool>('isSmsPermissionGranted');
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Requests Android runtime RECEIVE_SMS, READ_SMS & READ_PHONE_STATE permissions
+  Future<bool> requestSmsPermissions() async {
+    try {
+      final res = await _methodChannel.invokeMethod<bool>('requestSmsPermissions');
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens Android App Info settings (needed on Android 13-15 for Allow Restricted Settings)
+  Future<void> openAppSettings() async {
+    try {
+      await _methodChannel.invokeMethod('openAppSettings');
+    } catch (_) {}
+  }
+
   /// Checks if NotificationListenerService has user permission
   Future<bool> isNotificationListenerEnabled() async {
     try {
