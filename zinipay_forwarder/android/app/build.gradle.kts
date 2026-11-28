@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -16,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.rasel.easypay"
-        minSdk = flutter.minSdkVersion // Android 5.0 Lollipop
+        minSdk = maxOf(flutter.minSdkVersion, 21) // Android 5.0 Lollipop (required by flutter_secure_storage)
         targetSdk = 34 // Android 14 (Universal Production Compatibility)
         versionCode = 5
         versionName = "1.4.0"
@@ -30,9 +32,9 @@ android {
     signingConfigs {
         create("release") {
             val keystorePropsFile = rootProject.file("key.properties")
-            val props = java.util.Properties()
+            val props = Properties()
             if (keystorePropsFile.exists()) {
-                keystorePropsFile.inputStream().use { props.load(it) }
+                keystorePropsFile.inputStream().use { stream -> props.load(stream) }
             }
             val resolvedStoreFile = System.getenv("ANDROID_KEYSTORE_PATH") ?: props.getProperty("storeFile")
             if (!resolvedStoreFile.isNullOrBlank()) {
