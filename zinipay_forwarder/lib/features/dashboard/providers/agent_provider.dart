@@ -202,6 +202,16 @@ class AgentNotifier extends StateNotifier<AgentState> {
       );
     };
 
+    // RT2-03: Announce Bengali Soundbox voice ONLY after backend confirms the payment (HTTP 201)
+    _queueService.onPaymentConfirmed = (confirmedTx) {
+      if (state.notificationsEnabled) {
+        unawaited(_soundboxService.announcePayment(
+          provider: confirmedTx.provider,
+          amount: confirmedTx.amount,
+        ));
+      }
+    };
+
     // Load persisted state
     state = state.copyWith(
       offlineQueue: _queueService.getQueue(),
@@ -300,15 +310,11 @@ class AgentNotifier extends StateNotifier<AgentState> {
 
     await _vault.addLog(
       'Parser Detected ${parsed.provider}',
-      'Extracted TrxID: ${parsed.trxId}, Amount: ৳${parsed.amount}${simSlot != null ? " [SIM ${simSlot + 1}]" : ""}',
+      'Extracted TrxID: ${parsed.trxId}, Amount: ৳${parsed.amount}${simSlot != null ? " [SIM ${simSlot + 1}]" : ""} — awaiting backend verification',
     );
 
-    // Bengali Voice Soundbox Audio Announcement
-    unawaited(_soundboxService.announcePayment(
-      provider: parsed.provider,
-      amount: parsed.amount!,
-    ));
-
+    // RT2-03: Do NOT announce Soundbox before backend verification!
+    // _queueService.onPaymentConfirmed triggers Soundbox only on authoritative HTTP 201.
     final transaction = parsed.toTransaction(
       simSlot: simSlot,
       carrier: carrier,

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../security/security_utils.dart';
@@ -23,12 +24,75 @@ class LocalVault {
   static const String _keyAutoSync = 'zp_auto_sync';
 
   final SharedPreferences _prefs;
+  final FlutterSecureStorage _secureStorage;
 
-  LocalVault(this._prefs);
+  // In-memory hydrated cache for encrypted secrets & sensitive SMS queues
+  String _cachedDeviceToken;
+  String _cachedOfflineQueueJson;
+  String _cachedHistoryJson;
 
-  static Future<LocalVault> init() async {
+  LocalVault(
+    this._prefs,
+    this._secureStorage, {
+    String deviceToken = '',
+    String offlineQueueJson = '',
+    String historyJson = '',
+  })  : _cachedDeviceToken = deviceToken,
+        _cachedOfflineQueueJson = offlineQueueJson,
+        _cachedHistoryJson = historyJson;
+
+  /// RT2-08: Uses Android Keystore-backed EncryptedSharedPreferences for sensitive
+  /// device tokens & SMS payloads, and transparently migrates + purges legacy plaintext prefs.
+  static Future<LocalVault> init({FlutterSecureStorage? secureStorage}) async {
     final prefs = await SharedPreferences.getInstance();
-    return LocalVault(prefs);
+    final secure = secureStorage ??
+        const FlutterSecureStorage(
+          aOptions: AndroidOptions(encryptedSharedPreferences: true),
+        );
+
+    String token = (await secure.read(key: _keyDeviceToken)) ?? '';
+    final legacyToken = prefs.getString(_keyDeviceToken);
+    if (legacyToken != null && legacyToken.isNotEmpty) {
+      if (token.isEmpty) {
+        token = legacyToken;
+        await secure.write(key: _keyDeviceToken, value: token);
+      }
+      await prefs.remove(_keyDeviceToken);
+    }
+
+    String queueJson = (await secure.read(key: _keyOfflineQueue)) ?? '';
+    final legacyQueue = prefs.getString(_keyOfflineQueue);
+    if (legacyQueue != null && legacyQueue.isNotEmpty) {
+      if (queueJson.isEmpty) {
+        queueJson = legacyQueue;
+        await secure.write(key: _keyOfflineQueue, value: queueJson);
+      }
+      await prefs.remove(_keyOfflineQueue);
+    }
+
+    String historyJson = (await secure.read(key: _keyHistoryTransactions)) ?? '';
+    final legacyHistory = prefs.getString(_keyHistoryTransactions);
+    if (legacyHistory != null && legacyHistory.isNotEmpty) {
+      if (historyJson.isEmpty) {
+        historyJson = legacyHistory;
+        await secure.write(key: _keyHistoryTransactions, value: historyJson);
+      }
+      await prefs.remove(_keyHistoryTransactions);
+    }
+
+    // Enforce trusted backend URL even for previously stored configs
+    final storedUrl = prefs.getString(_keyBackendUrl);
+    if (storedUrl != null && !AppConfig.isTrustedBackendUrl(storedUrl)) {
+      await prefs.setString(_keyBackendUrl, AppConfig.defaultProductionBackendUrl);
+    }
+
+    return LocalVault(
+      prefs,
+      secure,
+      deviceToken: token,
+      offlineQueueJson: queueJson,
+      historyJson: historyJson,
+    );
   }
 
   // Device & Merchant Pairing
@@ -49,8 +113,12 @@ class LocalVault {
   String get androidVersion => _prefs.getString(_keyAndroidVersion) ?? '';
   Future<void> setAndroidVersion(String v) => _prefs.setString(_keyAndroidVersion, v);
 
-  String get deviceToken => _prefs.getString(_keyDeviceToken) ?? '';
-  Future<void> setDeviceToken(String token) => _prefs.setString(_keyDeviceToken, token);
+  String get deviceToken => _cachedDeviceToken;
+  Future<void> setDeviceToken(String token) async {
+    _cachedDeviceToken = token.trim();
+    await _secureStorage.write(key: _keyDeviceToken, value: _cachedDeviceToken);
+    await _prefs.remove(_keyDeviceToken);
+  }
 
   String get merchantId => _prefs.getString(_keyMerchantId) ?? '';
   Future<void> setMerchantId(String id) => _prefs.setString(_keyMerchantId, id);
@@ -58,10 +126,20 @@ class LocalVault {
   String get merchantName => _prefs.getString(_keyMerchantName) ?? '';
   Future<void> setMerchantName(String name) => _prefs.setString(_keyMerchantName, name);
 
-  String get backendUrl => _prefs.getString(_keyBackendUrl) ?? AppConfig.defaultProductionBackendUrl;
-  Future<void> setBackendUrl(String url) => _prefs.setString(_keyBackendUrl, url);
+  String get backendUrl {
+    final stored = _prefs.getString(_keyBackendUrl) ?? AppConfig.defaultProductionBackendUrl;
+    return AppConfig.isTrustedBackendUrl(stored) ? stored : AppConfig.defaultProductionBackendUrl;
+  }
 
-  bool get isPaired => (_prefs.getString(_keyDeviceToken)?.isNotEmpty ?? false);
+  Future<void> setBackendUrl(String url) async {
+    final trimmed = url.trim();
+    if (!AppConfig.isTrustedBackendUrl(trimmed)) {
+      throw ArgumentError('Untrusted or non-HTTPS backend URL rejected');
+    }
+    await _prefs.setString(_keyBackendUrl, trimmed);
+  }
+
+  bool get isPaired => _cachedDeviceToken.isNotEmpty;
 
   // Localization & Theme
   String get language => _prefs.getString(_keyLanguage) ?? 'bn'; // Default Bangla
@@ -86,12 +164,11 @@ class LocalVault {
   bool get autoSync => _prefs.getBool(_keyAutoSync) ?? true;
   Future<void> setAutoSync(bool enabled) => _prefs.setBool(_keyAutoSync, enabled);
 
-  // Offline Queue (JSON List)
+  // Offline Queue (Encrypted JSON List)
   List<Map<String, dynamic>> getOfflineQueue() {
-    final raw = _prefs.getString(_keyOfflineQueue);
-    if (raw == null || raw.isEmpty) return [];
+    if (_cachedOfflineQueueJson.isEmpty) return [];
     try {
-      final decoded = jsonDecode(raw) as List;
+      final decoded = jsonDecode(_cachedOfflineQueueJson) as List;
       return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     } catch (_) {
       return [];
@@ -99,15 +176,16 @@ class LocalVault {
   }
 
   Future<void> saveOfflineQueue(List<Map<String, dynamic>> items) async {
-    await _prefs.setString(_keyOfflineQueue, jsonEncode(items));
+    _cachedOfflineQueueJson = jsonEncode(items);
+    await _secureStorage.write(key: _keyOfflineQueue, value: _cachedOfflineQueueJson);
+    await _prefs.remove(_keyOfflineQueue);
   }
 
-  // Synced Transactions (JSON List)
+  // Synced Transactions (Encrypted JSON List with PII masking on raw SMS)
   List<Map<String, dynamic>> getTransactionHistory() {
-    final raw = _prefs.getString(_keyHistoryTransactions);
-    if (raw == null || raw.isEmpty) return [];
+    if (_cachedHistoryJson.isEmpty) return [];
     try {
-      final decoded = jsonDecode(raw) as List;
+      final decoded = jsonDecode(_cachedHistoryJson) as List;
       return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     } catch (_) {
       return [];
@@ -115,9 +193,17 @@ class LocalVault {
   }
 
   Future<void> saveTransactionHistory(List<Map<String, dynamic>> items) async {
-    // Keep last 200 transactions
     final trimmed = items.length > 200 ? items.sublist(0, 200) : items;
-    await _prefs.setString(_keyHistoryTransactions, jsonEncode(trimmed));
+    final sanitized = trimmed.map((item) {
+      final copy = Map<String, dynamic>.from(item);
+      if (copy['rawSms'] is String) {
+        copy['rawSms'] = SecurityUtils.sanitizeRawSms(copy['rawSms'] as String);
+      }
+      return copy;
+    }).toList();
+    _cachedHistoryJson = jsonEncode(sanitized);
+    await _secureStorage.write(key: _keyHistoryTransactions, value: _cachedHistoryJson);
+    await _prefs.remove(_keyHistoryTransactions);
   }
 
   // Sanitized Activity Logs
@@ -137,9 +223,8 @@ class LocalVault {
     logs.insert(0, {
       'timestamp': DateTime.now().toIso8601String(),
       'action': action,
-      'details': details,
+      'details': SecurityUtils.sanitizeRawSms(details),
     });
-    // Keep max 150 logs
     final trimmed = logs.length > 150 ? logs.sublist(0, 150) : logs;
     await _prefs.setString(_keyActivityLogs, jsonEncode(trimmed));
   }
@@ -148,12 +233,16 @@ class LocalVault {
     await _prefs.remove(_keyActivityLogs);
   }
 
-  /// Disconnect device clears sensitive auth credentials while preserving device ID
+  /// Disconnect device clears encrypted auth credentials & queues while preserving device ID
   Future<void> disconnectDevice() async {
+    _cachedDeviceToken = '';
+    _cachedOfflineQueueJson = '';
+    await _secureStorage.delete(key: _keyDeviceToken);
+    await _secureStorage.delete(key: _keyOfflineQueue);
     await _prefs.remove(_keyDeviceToken);
     await _prefs.remove(_keyMerchantId);
     await _prefs.remove(_keyMerchantName);
     await _prefs.remove(_keyOfflineQueue);
-    await addLog('Device Disconnected', 'Auth credentials and queue cleared by user');
+    await addLog('Device Disconnected', 'Encrypted auth credentials and queue cleared by user');
   }
 }

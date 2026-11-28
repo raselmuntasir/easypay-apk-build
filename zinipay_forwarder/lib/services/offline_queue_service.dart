@@ -5,6 +5,7 @@ import '../core/storage/local_vault.dart';
 import '../features/sms/models/sms_transaction.dart';
 
 typedef QueueStateCallback = void Function(List<SmsTransaction> queue, List<SmsTransaction> history);
+typedef PaymentConfirmedCallback = void Function(SmsTransaction transaction);
 
 class OfflineQueueService {
   final LocalVault _vault;
@@ -12,6 +13,7 @@ class OfflineQueueService {
   bool _isSyncing = false;
   Timer? _retryTimer;
   QueueStateCallback? onStateChanged;
+  PaymentConfirmedCallback? onPaymentConfirmed;
 
   final Set<String> _processedFingerprints = {};
 
@@ -148,11 +150,18 @@ class OfflineQueueService {
             'Uploaded Successfully',
             '${item.provider} ${item.trxId} (৳${item.amount}) -> Server confirmed (${status.name})',
           );
+
+          // RT2-03: Only fire Bengali Soundbox voice announcement AFTER backend confirms a genuine new payment (HTTP 201)
+          if (!res.isDuplicate && res.statusCode == 201) {
+            onPaymentConfirmed?.call(completed);
+          }
         } else {
           // Failed
+          final isPermanentRejection =
+              res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 422 || res.statusCode == 426;
           final nextRetry = item.retryCount + 1;
-          if (nextRetry >= AppConfig.maxRetryAttempts) {
-            // Permanent failure
+          if (isPermanentRejection || nextRetry >= AppConfig.maxRetryAttempts) {
+            // Permanent failure (do not retry rejected/spoofed/outdated payloads)
             final failedItem = item.copyWith(
               status: SmsStatus.failed,
               retryCount: nextRetry,
@@ -160,8 +169,8 @@ class OfflineQueueService {
             );
             history.insert(0, failedItem);
             await _vault.addLog(
-              'Ingestion Failed Permanently',
-              '${item.provider} ${item.trxId} failed after $nextRetry attempts: ${res.errorMessage}',
+              'Ingestion Rejected Permanently',
+              '${item.provider} ${item.trxId} rejected (HTTP ${res.statusCode}): ${res.errorMessage}',
             );
           } else {
             // Re-queue with incremented retry

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -7,6 +8,16 @@ import '../features/sms/models/sms_transaction.dart';
 class CsvExportService {
   static final _fmt = NumberFormat('#,##0.00');
   static final _dateFmt = DateFormat('dd/MM/yyyy HH:mm:ss');
+  static final _formulaPrefix = RegExp(r'^[\s]*[=+\-@\t\r]');
+
+  /// RT2-10: Neutralizes CSV / Excel formula injection (DDE / =CMD / =HYPERLINK)
+  /// and properly RFC-4180 quotes every exported field.
+  static String sanitizeCsvCell(String value) {
+    final singleLine = value.replaceAll(RegExp(r'[\r\n]+'), ' ');
+    final neutralized = _formulaPrefix.hasMatch(singleLine) ? "'$singleLine" : singleLine;
+    final escaped = neutralized.replaceAll('"', '""');
+    return '"$escaped"';
+  }
 
   /// Export transaction list to CSV and trigger system share sheet
   static Future<void> exportAndShare(List<SmsTransaction> transactions) async {
@@ -14,7 +25,7 @@ class CsvExportService {
     final dir = await getTemporaryDirectory();
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final file = File('${dir.path}/EasyPay_log_$timestamp.csv');
-    await file.writeAsString(csv, encoding: const SystemEncoding());
+    await file.writeAsString(csv, encoding: utf8);
 
     await Share.shareXFiles(
       [XFile(file.path, mimeType: 'text/csv')],
@@ -34,9 +45,17 @@ class CsvExportService {
       final time = parts.length > 1 ? parts[1] : '';
       final amount = _fmt.format(t.amount);
       final status = t.status.name.toUpperCase();
-      final raw = t.rawSms.replaceAll('"', '""'); // escape quotes
 
-      buf.writeln('"$d","$time","${t.provider}","${t.trxId}","$amount","${t.sender}","$status","$raw"');
+      buf.writeln([
+        sanitizeCsvCell(d),
+        sanitizeCsvCell(time),
+        sanitizeCsvCell(t.provider),
+        sanitizeCsvCell(t.trxId),
+        sanitizeCsvCell(amount),
+        sanitizeCsvCell(t.sender),
+        sanitizeCsvCell(status),
+        sanitizeCsvCell(t.rawSms),
+      ].join(','));
     }
     return buf.toString();
   }

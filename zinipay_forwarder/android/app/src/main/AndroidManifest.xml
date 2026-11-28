@@ -28,7 +28,9 @@
     <application
         android:label="EasyPay Agent"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -55,9 +57,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- BroadcastReceiver — intercepts all incoming SMS at Priority 999 -->
+        <!-- BroadcastReceiver — intercepts only authentic system SMS broadcasts (RT-05) -->
         <receiver
             android:name=".SmsListenerReceiver"
+            android:permission="android.permission.BROADCAST_SMS"
             android:exported="true">
             <intent-filter android:priority="999">
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />

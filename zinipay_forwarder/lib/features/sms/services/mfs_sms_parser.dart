@@ -59,21 +59,43 @@ class ParsedMfsResult {
 }
 
 class MfsSmsParser {
+  // RT2-03: Reject outgoing / debit SMS across all providers so Send Money / Cash Out
+  // is NEVER credited or announced by the soundbox as an incoming payment.
+  static final _globalOutgoingDebit = RegExp(
+    r'\b(?:send\s+money|cash\s*out|sent\s+(?:tk|bdt)|paid\s+(?:tk|bdt)|payment\s+successful|payment\s+of\s+(?:tk|bdt)|mobile\s*recharge|bill\s*pay|debited|debit\s+alert|withdrawn|receiver:|uddokta:|purchase\s+of)\b',
+    caseSensitive: false,
+  );
+
+  // Strict Official Sender-ID Allowlists (mirrored 1:1 with backend src/parsers/mfs.parser.ts)
+  static const Map<String, List<String>> _allowedSenders = {
+    'bKash': ['BKASH', '16247'],
+    'Nagad': ['NAGAD', '16167'],
+    'Rocket': ['ROCKET', '16216'],
+    'Upay': ['UPAY', '16268'],
+    'DBBL': ['DBBL', 'DUTCHBANGLA'],
+    'BRAC': ['BRACBANK', 'BRAC'],
+    'IslamiBank': ['IBBL', 'ISLAMIBANK'],
+    'CityBank': ['CITYBANK', 'CBTXN'],
+  };
+
   // ── bKash ────────────────────────────────────────────────────────────────
   static final _bkashTrx    = RegExp(r'TrxID\s+([A-Z0-9_-]+)',                      caseSensitive: false);
   static final _bkashAmount = RegExp(r'(?:received(?: payment)?|Cash In)\s+Tk\s+([\d,]+\.?\d*)', caseSensitive: false);
+  static final _bkashCredit = RegExp(r'\b(?:you\s+have\s+received|received\s+payment|cash\s+in)\b', caseSensitive: false);
   static final _bkashSender = RegExp(r'from\s+([0-9+]+)',                            caseSensitive: false);
   static final _bkashBal    = RegExp(r'Balance\s+Tk\s+([\d,]+\.?\d*)',               caseSensitive: false);
 
   // ── Nagad ────────────────────────────────────────────────────────────────
   static final _nagadTrx    = RegExp(r'(?:TxnID|TrxID):\s*([A-Z0-9]+)',             caseSensitive: false);
-  static final _nagadAmount = RegExp(r'(?:Amount:?\s*Tk|Received Amount:?\s*Tk)\s*([\d,]+\.?\d*)', caseSensitive: false);
+  static final _nagadAmount = RegExp(r'(?:Received\s+Amount:?\s*Tk|Amount:?\s*Tk)\s*([\d,]+\.?\d*)', caseSensitive: false);
+  static final _nagadCredit = RegExp(r'\b(?:money\s+received|received\s+amount|cash\s+in|payment\s+received|received\s+tk)\b', caseSensitive: false);
   static final _nagadSender = RegExp(r'(?:from|Sender:?)\s*([0-9+]+)',               caseSensitive: false);
   static final _nagadBal    = RegExp(r'Balance:?\s*Tk\s*([\d,]+\.?\d*)',             caseSensitive: false);
 
   // ── Rocket ───────────────────────────────────────────────────────────────
   static final _rocketTrx    = RegExp(r'(?:TxnId|TrxID|Txn ID):\s*([A-Z0-9]+)',    caseSensitive: false);
   static final _rocketAmount = RegExp(r'Tk\s*([\d,]+\.?\d*)\s*received',             caseSensitive: false);
+  static final _rocketCredit = RegExp(r'\breceived\b',                               caseSensitive: false);
   static final _rocketSender = RegExp(r'from\s*([0-9+]+)',                           caseSensitive: false);
 
   // ── Upay ─────────────────────────────────────────────────────────────────
@@ -81,27 +103,64 @@ class MfsSmsParser {
   static final _upayTrx2    = RegExp(r'(?:TrxID|TxnID)\s+([A-Z0-9]+)',              caseSensitive: false);
   static final _upayAmount1 = RegExp(r'(?:received(?: payment)?|Cash In)\s+Tk\s+([\d,]+\.?\d*)', caseSensitive: false);
   static final _upayAmount2 = RegExp(r'Tk\s*([\d,]+\.?\d*)\s*received',              caseSensitive: false);
+  static final _upayCredit  = RegExp(r'\b(?:received|cash\s+in)\b',                  caseSensitive: false);
   static final _upaySender  = RegExp(r'from\s+([0-9+]+)',                            caseSensitive: false);
   static final _upayBal     = RegExp(r'Balance\s+Tk\s+([\d,]+\.?\d*)',              caseSensitive: false);
 
   // ── Banks (BDT) ──────────────────────────────────────────────────────────
-  static final _bankTrx  = RegExp(r'(?:Ref|TxnRef|TxnID|Ref No):\s*([A-Z0-9-]+)', caseSensitive: false);
-  static final _bankBDT  = RegExp(r'BDT\s*([\d,]+\.?\d*)',                          caseSensitive: false);
-  static final _bankBal  = RegExp(r'(?:Bal|Avl Bal|Avail Bal|Available Bal|Balance):\s*BDT\s*([\d,]+\.?\d*)', caseSensitive: false);
+  static final _bankTrx    = RegExp(r'(?:Ref|TxnRef|TxnID|Ref No):\s*([A-Z0-9-]+)', caseSensitive: false);
+  static final _bankBDT    = RegExp(r'BDT\s*([\d,]+\.?\d*)',                         caseSensitive: false);
+  static final _bankCredit = RegExp(r'\b(?:credited|credit\s+alert|credit:|deposited|received)\b', caseSensitive: false);
+  static final _bankBal    = RegExp(r'(?:Bal|Avl Bal|Avail Bal|Available Bal|Balance):\s*BDT\s*([\d,]+\.?\d*)', caseSensitive: false);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
   static double _num(String raw) => double.tryParse(raw.replaceAll(',', '')) ?? 0.0;
   static String? _clean(RegExpMatch? m) => m?.group(1)?.replaceAll(RegExp(r'^\+?88'), '');
+  static String _normalizeSender(String sender) =>
+      sender.trim().toUpperCase().replaceAll(RegExp(r'[\s\-_]'), '');
+
+  static bool isOfficialSender(String senderAddress) {
+    final rawClean = senderAddress.trim().replaceAll(RegExp(r'[\s-]'), '');
+    if (rawClean.isEmpty || RegExp(r'^\+?\d{7,}$').hasMatch(rawClean)) {
+      return false;
+    }
+    final normalized = _normalizeSender(senderAddress);
+    for (final senders in _allowedSenders.values) {
+      if (senders.contains(normalized)) return true;
+    }
+    return false;
+  }
+
+  static ParsedMfsResult? _rejectOutgoing(String provider, String text) {
+    if (_globalOutgoingDebit.hasMatch(text)) {
+      return ParsedMfsResult(
+        success: false,
+        provider: provider,
+        rawText: text,
+        error: 'Outgoing or debit $provider SMS rejected',
+      );
+    }
+    return null;
+  }
 
   // ── MFS parsers ──────────────────────────────────────────────────────────
   static ParsedMfsResult parseBkash(String text) {
+    final debit = _rejectOutgoing('bKash', text);
+    if (debit != null) return debit;
+    if (!_bkashCredit.hasMatch(text)) {
+      return ParsedMfsResult(success: false, provider: 'bKash', rawText: text, error: 'bKash SMS missing incoming credit confirmation');
+    }
     final t = _bkashTrx.firstMatch(text);
     final a = _bkashAmount.firstMatch(text);
     if (t != null && a != null) {
+      final amount = _num(a.group(1)!);
+      if (!amount.isFinite || amount <= 0) {
+        return ParsedMfsResult(success: false, provider: 'bKash', rawText: text, error: 'Invalid bKash amount');
+      }
       return ParsedMfsResult(
         success: true, provider: 'bKash',
         trxId:   t.group(1)!.toUpperCase(),
-        amount:  _num(a.group(1)!),
+        amount:  amount,
         sender:  _clean(_bkashSender.firstMatch(text)),
         balance: _bkashBal.firstMatch(text) != null ? _num(_bkashBal.firstMatch(text)!.group(1)!) : null,
         rawText: text,
@@ -111,13 +170,22 @@ class MfsSmsParser {
   }
 
   static ParsedMfsResult parseNagad(String text) {
+    final debit = _rejectOutgoing('Nagad', text);
+    if (debit != null) return debit;
+    if (!_nagadCredit.hasMatch(text)) {
+      return ParsedMfsResult(success: false, provider: 'Nagad', rawText: text, error: 'Nagad SMS missing incoming credit confirmation');
+    }
     final t = _nagadTrx.firstMatch(text);
     final a = _nagadAmount.firstMatch(text);
     if (t != null && a != null) {
+      final amount = _num(a.group(1)!);
+      if (!amount.isFinite || amount <= 0) {
+        return ParsedMfsResult(success: false, provider: 'Nagad', rawText: text, error: 'Invalid Nagad amount');
+      }
       return ParsedMfsResult(
         success: true, provider: 'Nagad',
         trxId:   t.group(1)!.toUpperCase(),
-        amount:  _num(a.group(1)!),
+        amount:  amount,
         sender:  _clean(_nagadSender.firstMatch(text)),
         balance: _nagadBal.firstMatch(text) != null ? _num(_nagadBal.firstMatch(text)!.group(1)!) : null,
         rawText: text,
@@ -127,13 +195,22 @@ class MfsSmsParser {
   }
 
   static ParsedMfsResult parseRocket(String text) {
+    final debit = _rejectOutgoing('Rocket', text);
+    if (debit != null) return debit;
+    if (!_rocketCredit.hasMatch(text)) {
+      return ParsedMfsResult(success: false, provider: 'Rocket', rawText: text, error: 'Rocket SMS missing incoming credit confirmation');
+    }
     final t = _rocketTrx.firstMatch(text);
     final a = _rocketAmount.firstMatch(text);
     if (t != null && a != null) {
+      final amount = _num(a.group(1)!);
+      if (!amount.isFinite || amount <= 0) {
+        return ParsedMfsResult(success: false, provider: 'Rocket', rawText: text, error: 'Invalid Rocket amount');
+      }
       return ParsedMfsResult(
         success: true, provider: 'Rocket',
         trxId:  t.group(1)!.toUpperCase(),
-        amount: _num(a.group(1)!),
+        amount: amount,
         sender: _clean(_rocketSender.firstMatch(text)),
         rawText: text,
       );
@@ -142,13 +219,22 @@ class MfsSmsParser {
   }
 
   static ParsedMfsResult parseUpay(String text) {
+    final debit = _rejectOutgoing('Upay', text);
+    if (debit != null) return debit;
+    if (!_upayCredit.hasMatch(text)) {
+      return ParsedMfsResult(success: false, provider: 'Upay', rawText: text, error: 'Upay SMS missing incoming credit confirmation');
+    }
     final t = _upayTrx1.firstMatch(text) ?? _upayTrx2.firstMatch(text);
     final a = _upayAmount1.firstMatch(text) ?? _upayAmount2.firstMatch(text);
     if (t != null && a != null) {
+      final amount = _num(a.group(1)!);
+      if (!amount.isFinite || amount <= 0) {
+        return ParsedMfsResult(success: false, provider: 'Upay', rawText: text, error: 'Invalid Upay amount');
+      }
       return ParsedMfsResult(
         success: true, provider: 'Upay',
         trxId:   t.group(1)!.toUpperCase(),
-        amount:  _num(a.group(1)!),
+        amount:  amount,
         sender:  _clean(_upaySender.firstMatch(text)),
         balance: _upayBal.firstMatch(text) != null ? _num(_upayBal.firstMatch(text)!.group(1)!) : null,
         rawText: text,
@@ -159,20 +245,23 @@ class MfsSmsParser {
 
   // ── Bank parsers ─────────────────────────────────────────────────────────
   static ParsedMfsResult _parseBank(String text, String provider) {
+    final debit = _rejectOutgoing(provider, text);
+    if (debit != null) return debit;
+    if (!_bankCredit.hasMatch(text)) {
+      return ParsedMfsResult(success: false, provider: provider, rawText: text, error: '$provider SMS missing incoming credit confirmation');
+    }
     final t = _bankTrx.firstMatch(text);
-    // find first BDT amount that is NOT the balance
     final allBdt = _bankBDT.allMatches(text).toList();
     final bal    = _bankBal.firstMatch(text);
     double? amount;
     if (allBdt.isNotEmpty) {
-      // Use the first BDT amount that differs from balance
       for (final m in allBdt) {
         final v = _num(m.group(1)!);
         if (bal == null || v != _num(bal.group(1)!)) { amount = v; break; }
       }
       amount ??= _num(allBdt.first.group(1)!);
     }
-    if (t != null && amount != null) {
+    if (t != null && amount != null && amount.isFinite && amount > 0) {
       return ParsedMfsResult(
         success: true, provider: provider,
         trxId:   t.group(1)!.toUpperCase(),
@@ -189,32 +278,36 @@ class MfsSmsParser {
   static ParsedMfsResult parseIslamiBank(String text)  => _parseBank(text, 'IslamiBank');
   static ParsedMfsResult parseCityBank(String text)    => _parseBank(text, 'CityBank');
 
-  // ── Universal entrypoint ──────────────────────────────────────────────────
+  // ── Universal entrypoint (RT2-03 Strict Anti-Spoofing Allowlist) ─────────
   static ParsedMfsResult parse(String senderAddress, String body) {
-    final c = '$senderAddress $body'.toUpperCase();
+    // Reject empty senders and personal/foreign phone numbers (7+ digits)
+    final rawClean = senderAddress.trim().replaceAll(RegExp(r'[\s-]'), '');
+    if (rawClean.isEmpty || RegExp(r'^\+?\d{7,}$').hasMatch(rawClean)) {
+      return ParsedMfsResult(
+        success: false,
+        provider: 'UNKNOWN',
+        rawText: body,
+        error: 'Spoofed SMS rejected: phone number or empty sender cannot be an official MFS/Bank sender',
+      );
+    }
 
-    // MFS Wallets
-    if (c.contains('BKASH')  || c.contains('16247')) return parseBkash(body);
-    if (c.contains('NAGAD')  || c.contains('16167')) return parseNagad(body);
-    if (c.contains('ROCKET') || c.contains('16216')) return parseRocket(body);
-    if (c.contains('UPAY')   || c.contains('16268')) return parseUpay(body);
+    final normalizedSender = _normalizeSender(senderAddress);
 
-    // Banks
-    if (c.contains('DBBL') || c.contains('DUTCH-BANGLA') || c.contains('DUTCHBANGLA')) return parseDBBL(body);
-    if (c.contains('BRAC BANK') || c.contains('BRACBANK'))                               return parseBRAC(body);
-    if (c.contains('IBBL') || c.contains('ISLAMI BANK') || c.contains('ISLAMIBANK'))    return parseIslamiBank(body);
-    if (c.contains('CITY BANK') || c.contains('CITYBANK') || c.contains('CBTXN'))       return parseCityBank(body);
+    if (_allowedSenders['bKash']!.contains(normalizedSender))      return parseBkash(body);
+    if (_allowedSenders['Nagad']!.contains(normalizedSender))      return parseNagad(body);
+    if (_allowedSenders['Rocket']!.contains(normalizedSender))     return parseRocket(body);
+    if (_allowedSenders['Upay']!.contains(normalizedSender))       return parseUpay(body);
+    if (_allowedSenders['DBBL']!.contains(normalizedSender))       return parseDBBL(body);
+    if (_allowedSenders['BRAC']!.contains(normalizedSender))       return parseBRAC(body);
+    if (_allowedSenders['IslamiBank']!.contains(normalizedSender)) return parseIslamiBank(body);
+    if (_allowedSenders['CityBank']!.contains(normalizedSender))   return parseCityBank(body);
 
-    // Auto-detect by body keywords
-    if (body.contains('bKash') || body.contains('TrxID'))  return parseBkash(body);
-    if (body.contains('Nagad') || body.contains('TxnID'))  return parseNagad(body);
-    if (body.toLowerCase().contains('upay'))                return parseUpay(body);
-    if (body.contains('IBBL'))                              return parseIslamiBank(body);
-    if (body.contains('BRAC'))                              return parseBRAC(body);
-
+    // NO body-keyword fallback: spoofed or unrecognized sender IDs are strictly rejected
     return ParsedMfsResult(
-      success: false, provider: 'UNKNOWN',
-      rawText: body,  error: 'Unrecognized MFS/Bank SMS format',
+      success: false,
+      provider: 'UNKNOWN',
+      rawText: body,
+      error: 'Spoofed or unrecognized MFS/Bank sender ID rejected',
     );
   }
 }

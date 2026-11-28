@@ -18,8 +18,8 @@ android {
         applicationId = "dev.rasel.easypay"
         minSdk = flutter.minSdkVersion // Android 5.0 Lollipop
         targetSdk = 34 // Android 14 (Universal Production Compatibility)
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         ndk {
             abiFilters.clear()
@@ -29,10 +29,18 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = "syncpay"
-            keyPassword = "syncpay2026"
-            storeFile = file("release.jks")
-            storePassword = "syncpay2026"
+            val keystorePropsFile = rootProject.file("key.properties")
+            val props = java.util.Properties()
+            if (keystorePropsFile.exists()) {
+                keystorePropsFile.inputStream().use { props.load(it) }
+            }
+            val resolvedStoreFile = System.getenv("ANDROID_KEYSTORE_PATH") ?: props.getProperty("storeFile")
+            if (!resolvedStoreFile.isNullOrBlank()) {
+                storeFile = file(resolvedStoreFile)
+            }
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: props.getProperty("keyAlias") ?: ""
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: props.getProperty("keyPassword") ?: ""
+            storePassword = System.getenv("ANDROID_STORE_PASSWORD") ?: props.getProperty("storePassword") ?: ""
             enableV1Signing = true
             enableV2Signing = true
         }

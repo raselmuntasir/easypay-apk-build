@@ -10,6 +10,7 @@ class UpdateInfo {
   final String latestVersion;
   final int versionCode;
   final String downloadUrl;
+  final String sha256;
   final bool forceUpdate;
   final String fileSizeFormatted;
   final String changelog;
@@ -18,6 +19,7 @@ class UpdateInfo {
     required this.latestVersion,
     required this.versionCode,
     required this.downloadUrl,
+    required this.sha256,
     required this.forceUpdate,
     required this.fileSizeFormatted,
     required this.changelog,
@@ -28,6 +30,7 @@ class UpdateInfo {
       latestVersion: json['latest_version'] ?? '1.0.0',
       versionCode: json['version_code'] ?? 1,
       downloadUrl: json['download_url'] ?? '',
+      sha256: (json['sha256'] ?? '').toString().trim(),
       forceUpdate: json['force_update'] ?? false,
       fileSizeFormatted: json['file_size_formatted'] ?? '15 MB',
       changelog: json['changelog_bn'] ?? json['changelog'] ?? 'নতুন আপডেট ও পারফরম্যান্স উন্নতি।',
@@ -49,9 +52,8 @@ class UpdateService {
     _isChecking = true;
 
     try {
-      final base = (serverUrl != null && serverUrl.isNotEmpty)
-          ? serverUrl.trim().replaceAll(RegExp(r'/+$'), '')
-          : AppConfig.defaultProductionBackendUrl;
+      // RT-06: Always query the hardcoded official production HTTPS manifest — never trust mutable QR server URLs for APK updates
+      const base = AppConfig.defaultProductionBackendUrl;
 
       final uri = Uri.parse('$base${AppConfig.appVersionEndpoint}');
       final response = await http.get(uri).timeout(const Duration(seconds: 8));
@@ -60,6 +62,11 @@ class UpdateService {
         final Map<String, dynamic> data = jsonDecode(response.body);
         if (data['success'] == true) {
           final info = UpdateInfo.fromJson(data);
+          // RT-06: Reject untrusted or non-HTTPS APK download URLs before showing update dialog
+          if (!AppConfig.isTrustedUpdateUrl(info.downloadUrl)) {
+            debugPrint('Blocked untrusted APK download host');
+            return;
+          }
 
           final isNew = _isVersionNewer(AppConfig.appVersion, info.latestVersion);
           if (isNew) {
@@ -378,9 +385,17 @@ class UpdateService {
           await file.delete();
         }
 
+        if (!AppConfig.isTrustedUpdateUrl(info.downloadUrl)) {
+          throw Exception('Untrusted APK update host blocked');
+        }
+
         final client = http.Client();
         final request = http.Request('GET', Uri.parse(info.downloadUrl));
         final response = await client.send(request);
+        if (response.statusCode != 200) {
+          client.close();
+          throw Exception('HTTP ${response.statusCode} while downloading update');
+        }
 
         totalBytes = response.contentLength ?? 0;
         final sink = file.openWrite();
@@ -404,8 +419,8 @@ class UpdateService {
           Navigator.of(context, rootNavigator: true).pop();
         }
 
-        // Trigger Android Native Package Installer
-        final success = await _telephony.installApk(apkPath);
+        // Trigger Android Native Package Installer with package + SHA-256 verification (RT-06)
+        final success = await _telephony.installApk(apkPath, expectedSha256: info.sha256);
         if (!success && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

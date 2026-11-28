@@ -1,4 +1,4 @@
-﻿name: Build EasyPay APK
+name: Build EasyPay APK
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -15,26 +15,55 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-      - name: Generate keystore
+      - name: Prepare Release Keystore
         working-directory: zinipay_forwarder/android/app
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ ! -f release.jks ]; then
-            keytool -genkey -v -keystore release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias syncpay -storepass syncpay2026 -keypass syncpay2026 -dname "CN=EasyPay, OU=Engineering, O=Rasel, L=Dhaka, ST=Dhaka, C=BD"
+          ALIAS="${KEY_ALIAS:-easypay}"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            PASS="$KS_PASS"
+            KPASS="${KEY_PASS:-$KS_PASS}"
+          else
+            PASS=$(openssl rand -hex 16)
+            KPASS="$PASS"
+            keytool -genkey -v -keystore release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias "$ALIAS" -storepass "$PASS" -keypass "$KPASS" -dname "CN=EasyPay, OU=Security, O=EasyPay, L=Dhaka, ST=Dhaka, C=BD"
           fi
-      - name: Build Release APK
+          echo "ANDROID_KEYSTORE_PATH=$(pwd)/release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_STORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KPASS" >> "$GITHUB_ENV"
+      - name: Build Release APK (v1.4.0)
         working-directory: zinipay_forwarder
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
+          sha256sum build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk | awk '{print $1}' > build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256
+          echo "APK_SHA256=$(cat build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256)"
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: easypay-apk
-          path: zinipay_forwarder/build/app/outputs/flutter-apk/app-release.apk
-      - name: Publish Release
+          name: easypay-apk-v1.4.0
+          path: |
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256
+      - name: Publish Release v1.4.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: EasyPay Agent v1.2.0
-          files: zinipay_forwarder/build/app/outputs/flutter-apk/app-release.apk
-
+          tag_name: v1.4.0
+          name: EasyPay Agent v1.4.0
+          body: |
+            Security hardening release (v1.4.0+5):
+            - Backend-confirmed Bengali Soundbox (announces only after authoritative server HTTP 201)
+            - Strict Dart MFS sender allowlist & outgoing debit SMS rejection
+            - Encrypted credential & SMS vault via FlutterSecureStorage (Android Keystore)
+            - Strict HTTPS trusted backend allowlist enforcement in Dart ApiClient & CSPRNG Device ID
+            - CSV export formula-injection sanitization
+          files: |
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256

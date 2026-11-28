@@ -44,7 +44,15 @@ class ApiClient {
     String? carrier,
     String? source,
   }) async {
-    final cleanUrl = backendUrl.replaceAll(RegExp(r'/+$'), '');
+    final cleanUrl = backendUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    // RT2-08: Never transmit device token or SMS payloads to untrusted or non-HTTPS endpoints
+    if (!AppConfig.isTrustedBackendUrl(cleanUrl)) {
+      return const IngestApiResponse(
+        success: false,
+        statusCode: 0,
+        errorMessage: 'Blocked untrusted or non-HTTPS backend URL',
+      );
+    }
     final uri = Uri.parse('$cleanUrl${AppConfig.ingestEndpoint}');
 
     final payload = {
@@ -64,6 +72,7 @@ class ApiClient {
             headers: {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $deviceToken',
+              'X-App-Version': AppConfig.appVersion,
             },
             body: jsonEncode(payload),
           )
@@ -104,6 +113,12 @@ class ApiClient {
           statusCode: 403,
           errorMessage: 'Device or merchant account is disabled/suspended.',
         );
+      } else if (response.statusCode == 426) {
+        return IngestApiResponse(
+          success: false,
+          statusCode: 426,
+          errorMessage: body['error'] as String? ?? 'App version outdated. Please update EasyPay Agent.',
+        );
       } else if (response.statusCode == 422) {
         return IngestApiResponse(
           success: false,
@@ -143,15 +158,22 @@ class ApiClient {
     required String backendUrl,
     required String deviceToken,
   }) async {
-    final cleanUrl = backendUrl.replaceAll(RegExp(r'/+$'), '');
+    final cleanUrl = backendUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (!AppConfig.isTrustedBackendUrl(cleanUrl)) {
+      return false;
+    }
     final uri = Uri.parse('$cleanUrl${AppConfig.heartbeatEndpoint}');
 
     try {
       final response = await _client
           .post(
             uri,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'device_token': deviceToken}),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $deviceToken',
+              'X-App-Version': AppConfig.appVersion,
+            },
+            body: jsonEncode({'device_token': deviceToken, 'app_version': AppConfig.appVersion}),
           )
           .timeout(const Duration(seconds: 8));
 

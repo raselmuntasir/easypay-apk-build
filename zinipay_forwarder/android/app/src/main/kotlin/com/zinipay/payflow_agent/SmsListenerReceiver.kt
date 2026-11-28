@@ -16,8 +16,30 @@ import org.json.JSONObject
 
 class SmsListenerReceiver : BroadcastReceiver() {
     companion object {
-        private const val TAG = "SyncPaySmsReceiver"
+        private const val TAG = "EasyPaySmsReceiver"
         var smsListenerCallback: ((data: Map<String, Any?>) -> Unit)? = null
+
+        // RT-01 / RT-05: Strict official MFS & Bank sender ID allowlist (normalized uppercase alphanumeric)
+        private val OFFICIAL_SENDERS = setOf(
+            "BKASH", "16247",
+            "NAGAD", "16167",
+            "ROCKET", "16216", "DBBL", "DUTCHBANGLA",
+            "UPAY", "16268",
+            "BRACBANK", "BRAC",
+            "IBBL", "ISLAMIBANK",
+            "CITYBANK", "CBTXN"
+        )
+
+        private val ALLOWED_BACKEND_HOSTS = setOf("easypay-bd.vercel.app")
+
+        fun isOfficialMfsSender(sender: String): Boolean {
+            val clean = sender.trim().replace(Regex("[\\s-]"), "")
+            if (clean.isEmpty() || Regex("^\\+?\\d{7,}$").matches(clean)) {
+                return false
+            }
+            val normalized = sender.trim().uppercase().replace(Regex("[\\s\\-_]"), "")
+            return OFFICIAL_SENDERS.contains(normalized)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -31,19 +53,11 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 val sender = sms.displayOriginatingAddress ?: ""
                 val body = sms.displayMessageBody ?: ""
 
-                Log.d(TAG, "Incoming SMS (Slot $simSlot, Carrier $carrier) from $sender: $body")
+                // RT-16: Never log raw SMS/OTP bodies to Android logcat
+                Log.d(TAG, "Incoming SMS (Slot $simSlot, Carrier $carrier) from $sender [body redacted]")
 
-                val senderUpper = sender.uppercase()
-                val bodyUpper = body.uppercase()
-
-                // Filter for MFS Send Money / Cash In SMS (bKash, Nagad, Rocket, Upay)
-                val isMfs = senderUpper.contains("BKASH") || senderUpper.contains("16247") ||
-                            senderUpper.contains("NAGAD") || senderUpper.contains("16167") ||
-                            senderUpper.contains("ROCKET") || senderUpper.contains("16216") || senderUpper.contains("DBBL") ||
-                            senderUpper.contains("UPAY") || senderUpper.contains("16268") ||
-                            bodyUpper.contains("TRXID") || bodyUpper.contains("TXNID")
-
-                if (isMfs) {
+                // RT-01: Strictly filter by exact official MFS/Bank sender ID allowlist (never by body keywords)
+                if (isOfficialMfsSender(sender)) {
                     val smsData = mapOf(
                         "sender" to sender,
                         "body" to body,
@@ -56,7 +70,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                     if (callback != null) {
                         callback(smsData)
                     } else {
-                        forwardToSyncPay(context, sender, body, simSlot, carrier)
+                        forwardToBackend(context, sender, body, simSlot, carrier)
                     }
                 }
             }
@@ -89,15 +103,23 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Carrier extraction: ${e.localizedMessage}")
+            Log.w(TAG, "Carrier extraction notice")
         }
         return "Cellular"
     }
 
-    private fun forwardToSyncPay(context: Context, sender: String, body: String, simSlot: Int, carrier: String) {
+    private fun forwardToBackend(context: Context, sender: String, body: String, simSlot: Int, carrier: String) {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val token = prefs.getString("flutter.zp_device_token", "token_phone_primary") ?: "token_phone_primary"
+        val token = prefs.getString("flutter.zp_device_token", null)
+        if (token.isNullOrBlank()) return
+
         val baseUrl = prefs.getString("flutter.zp_backend_url", "https://easypay-bd.vercel.app") ?: "https://easypay-bd.vercel.app"
+        val parsed = try { URL(baseUrl) } catch (_: Exception) { return }
+        // RT-06: Enforce HTTPS and trusted official backend host before transmitting SMS data
+        if (parsed.protocol != "https" || !ALLOWED_BACKEND_HOSTS.contains(parsed.host.lowercase())) {
+            Log.w(TAG, "Blocked SMS forwarding to untrusted backend host")
+            return
+        }
 
         val endpoint = baseUrl.trimEnd('/') + "/api/v1/device/sms/ingest"
 
@@ -128,10 +150,10 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 }
 
                 val responseCode = conn.responseCode
-                Log.i(TAG, "Ingested to SyncPay /api/v1/device/sms/ingest. Response: $responseCode")
+                Log.i(TAG, "Ingested SMS to backend. Status: $responseCode")
                 conn.disconnect()
             } catch (e: Exception) {
-                Log.e(TAG, "Offline/Error during background SMS ingest: ${e.localizedMessage}")
+                Log.e(TAG, "Offline/Error during background SMS ingest")
             }
         }
     }

@@ -96,6 +96,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 "installApk" -> {
                     try {
                         val filePath = call.argument<String>("filePath")
+                        val expectedSha256 = call.argument<String>("expectedSha256")?.trim()?.lowercase()
                         if (filePath == null) {
                             result.error("ARGUMENT_ERROR", "filePath is required", null)
                             return@setMethodCallHandler
@@ -105,6 +106,33 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                         if (!file.exists()) {
                             result.error("FILE_NOT_FOUND", "APK file not found at $filePath", null)
                             return@setMethodCallHandler
+                        }
+
+                        // RT-06: Verify APK belongs to this exact application package before launching installer
+                        val archiveInfo = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                        if (archiveInfo == null || archiveInfo.packageName != packageName) {
+                            file.delete()
+                            result.error("SECURITY_ERROR", "Blocked APK install: package identity mismatch", null)
+                            return@setMethodCallHandler
+                        }
+
+                        // RT-06: Verify SHA-256 digest when provided by update manifest
+                        if (!expectedSha256.isNullOrEmpty()) {
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            file.inputStream().use { fis ->
+                                val buf = ByteArray(8192)
+                                var read = fis.read(buf)
+                                while (read != -1) {
+                                    digest.update(buf, 0, read)
+                                    read = fis.read(buf)
+                                }
+                            }
+                            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                            if (actualSha256 != expectedSha256) {
+                                file.delete()
+                                result.error("CHECKSUM_MISMATCH", "Blocked APK install: SHA-256 integrity check failed", null)
+                                return@setMethodCallHandler
+                            }
                         }
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -304,8 +332,8 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 val body = if (bodyIdx >= 0) it.getString(bodyIdx) ?: "" else ""
                 val timestamp = if (dateIdx >= 0) it.getLong(dateIdx) else 0L
 
-                val upper = "$sender $body".uppercase()
-                if (upper.contains("BKASH") || upper.contains("NAGAD") || upper.contains("ROCKET") || upper.contains("UPAY") || upper.contains("TRXID")) {
+                // RT-01: Only read SMS from verified official MFS/Bank sender IDs
+                if (SmsListenerReceiver.isOfficialMfsSender(sender)) {
                     result.add(
                         mapOf(
                             "sender" to sender,

@@ -36,11 +36,11 @@ class SecurityUtils {
     return sha256.convert(utf8.encode(payload)).toString();
   }
 
-  /// Generates a standardized Device ID e.g. ZP-AND-82A91
+  /// Generates a standardized Device ID e.g. ZP-AND-82A91 using CSPRNG
   static String generateDeviceId() {
-    final random = Random();
+    final random = Random.secure();
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final suffix = List.generate(5, (_) => chars[random.nextInt(chars.length)]).join();
+    final suffix = List.generate(8, (_) => chars[random.nextInt(chars.length)]).join();
     return 'ZP-AND-$suffix';
   }
 }

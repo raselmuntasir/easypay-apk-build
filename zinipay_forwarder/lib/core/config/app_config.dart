@@ -1,7 +1,7 @@
 class AppConfig {
   static const String appName = 'EasyPay Agent';
   static const String appTagline = 'Secure Payment Forwarder';
-  static const String appVersion = '1.2.0';
+  static const String appVersion = '1.4.0';
   static const String developerName = 'Rasel';
   static const String developerWebsite = 'https://easypay-bd.vercel.app';
   static const String privacyPolicyUrl = 'https://easypay-bd.vercel.app/privacy';
@@ -10,6 +10,29 @@ class AppConfig {
   static const String defaultEmulatorBackendUrl = 'http://10.0.2.2:5050';
   static const String defaultLocalhostBackendUrl = 'http://localhost:5050';
   static const String defaultProductionBackendUrl = 'https://easypay-bd.vercel.app';
+
+  // RT-06: Strict HTTPS domain allowlists for backend pairing and APK auto-updates
+  static const List<String> allowedBackendHosts = [
+    'easypay-bd.vercel.app',
+  ];
+  static const List<String> allowedUpdateHosts = [
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+    'easypay-bd.vercel.app',
+  ];
+
+  static bool isTrustedBackendUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme != 'https') return false;
+    return allowedBackendHosts.contains(uri.host.toLowerCase());
+  }
+
+  static bool isTrustedUpdateUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme != 'https') return false;
+    return allowedUpdateHosts.contains(uri.host.toLowerCase());
+  }
 
   // Backend Endpoints
   static const String ingestEndpoint = '/api/v1/device/sms/ingest';
@@ -21,8 +44,8 @@ class AppConfig {
   static const List<int> retryIntervalsSeconds = [5, 15, 30, 60, 120];
   static const int maxRetryAttempts = 5;
 
-  // Telephony Method & Event Channels
-  static const String methodChannelName = 'com.EasyPay.forwarder/telephony';
-  static const String smsEventChannelName = 'com.EasyPay.forwarder/sms_stream';
-  static const String notificationEventChannelName = 'com.EasyPay.forwarder/notification_stream';
+  // RT-16: Telephony Method & Event Channels aligned identically with MainActivity.kt
+  static const String methodChannelName = 'com.zinipay.forwarder/telephony';
+  static const String smsEventChannelName = 'com.zinipay.forwarder/sms_stream';
+  static const String notificationEventChannelName = 'com.zinipay.forwarder/notification_stream';
 }

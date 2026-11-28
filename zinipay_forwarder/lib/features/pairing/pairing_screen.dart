@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/app_config.dart';
 import '../../core/localization/app_localizations.dart';
 import '../dashboard/presentation/agent_shell.dart';
 import '../dashboard/providers/agent_provider.dart';
@@ -35,14 +36,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     _businessNameCtrl = TextEditingController(text: vault.merchantName);
     _tokenCtrl = TextEditingController(text: vault.deviceToken);
 
-    // If stored URL is empty or a local/emulator address, override with production URL
+    // RT-06 / RT-13: Default strictly to official HTTPS production origin (no dangling legacy domain)
     final storedUrl = vault.backendUrl;
-    final isLocalUrl = storedUrl.isEmpty ||
-        storedUrl.contains('10.0.2.2') ||
-        storedUrl.contains('localhost') ||
-        storedUrl.contains('127.0.0.1');
+    final isUntrustedOrLocal = storedUrl.isEmpty || !AppConfig.isTrustedBackendUrl(storedUrl);
     _backendUrlCtrl = TextEditingController(
-      text: isLocalUrl ? 'https://EasyPaybd.site' : storedUrl,
+      text: isUntrustedOrLocal ? AppConfig.defaultProductionBackendUrl : storedUrl,
     );
   }
 
@@ -71,34 +69,62 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     try {
       final json = jsonDecode(raw);
       if (json is Map) {
+        final rawBackendUrl = json['backend_url']?.toString().trim() ?? AppConfig.defaultProductionBackendUrl;
+        // RT-06: Reject any non-HTTPS or non-allowlisted backend URL from untrusted QR codes
+        if (!AppConfig.isTrustedBackendUrl(rawBackendUrl)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('⚠️ অননুমোদিত সার্ভার URL ব্লক করা হয়েছে! শুধুমাত্র অফিশিয়াল EasyPay QR স্ক্যান করুন।'),
+              backgroundColor: Color(0xFFEF4444),
+              duration: Duration(seconds: 4),
+            ),
+          );
+          return;
+        }
+
         if (json['merchant_id'] != null) _merchantIdCtrl.text = json['merchant_id'].toString();
         final name = json['merchant_name'] ?? json['business_name'] ?? json['device_name'];
         _businessNameCtrl.text = (name != null && name.toString().isNotEmpty)
             ? name.toString()
             : 'EasyPay Merchant Store';
         if (json['device_token'] != null) _tokenCtrl.text = json['device_token'].toString();
-        if (json['backend_url'] != null) _backendUrlCtrl.text = json['backend_url'].toString();
+        _backendUrlCtrl.text = rawBackendUrl;
         if (json['device_id'] != null) _scannedDeviceId = json['device_id'].toString();
         if (json['device_name'] != null) _scannedDeviceName = json['device_name'].toString();
 
         setState(() => _isManual = true);
 
-        // Auto-connect immediately if required credentials exist
+        // RT-06: Require explicit merchant confirmation before pairing (no silent zero-click connect)
         if (_tokenCtrl.text.isNotEmpty && _merchantIdCtrl.text.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('⚡ QR স্ক্যান সফল! অটোমেটিক কানেক্ট হচ্ছে...'),
-              backgroundColor: Color(0xFF10B981),
-              duration: Duration(seconds: 2),
+          final parsedHost = Uri.parse(rawBackendUrl).host;
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('ডিভাইস পেয়ারিং কনফার্ম করুন'),
+              content: Text(
+                'স্টোর: ${_businessNameCtrl.text}\nসার্ভার: $parsedHost\n\nআপনি কি নিশ্চিতভাবে এই অফিশিয়াল সার্ভারে ডিভাইসটি যুক্ত করতে চান?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('বাতিল'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _submitPairing(isQrScan: true);
+                  },
+                  child: const Text('কনফার্ম ও পেয়ার করুন'),
+                ),
+              ],
             ),
           );
-          _submitPairing(isQrScan: true);
           return;
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ QR স্ক্যান সফল! তথ্য পূরণ হয়েছে।'),
+            content: Text('✅ QR স্ক্যান সফল! তথ্য যাচাই করে কানেক্ট করুন।'),
             backgroundColor: Color(0xFF10B981),
             duration: Duration(seconds: 2),
           ),
@@ -120,8 +146,18 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   Future<void> _submitPairing({bool isQrScan = false}) async {
     if (_formKey.currentState?.validate() ?? false) {
+      final candidateUrl = _backendUrlCtrl.text.trim();
+      if (!AppConfig.isTrustedBackendUrl(candidateUrl)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ শুধুমাত্র অফিশিয়াল HTTPS EasyPay সার্ভার অনুমোদিত।'),
+            backgroundColor: Color(0xFFEF4444),
+          ),
+        );
+        return;
+      }
       await ref.read(agentProvider.notifier).updatePairingConfig(
-            backendUrl: _backendUrlCtrl.text.trim(),
+            backendUrl: candidateUrl,
             deviceToken: _tokenCtrl.text.trim(),
             merchantId: _merchantIdCtrl.text.trim(),
             merchantName: _businessNameCtrl.text.trim(),

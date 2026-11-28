@@ -108,10 +108,13 @@ class TelephonyChannelService {
     }
   }
 
-  /// Launch Android Package Installer for downloaded APK
-  Future<bool> installApk(String filePath) async {
+  /// Launch Android Package Installer for downloaded APK (with package + SHA-256 verification in MainActivity)
+  Future<bool> installApk(String filePath, {String? expectedSha256}) async {
     try {
-      final res = await _methodChannel.invokeMethod<bool>('installApk', {'filePath': filePath});
+      final res = await _methodChannel.invokeMethod<bool>('installApk', {
+        'filePath': filePath,
+        if (expectedSha256 != null && expectedSha256.isNotEmpty) 'expectedSha256': expectedSha256,
+      });
       return res ?? false;
     } catch (e) {
       return false;
