@@ -61,8 +61,9 @@ class ParsedMfsResult {
 class MfsSmsParser {
   // RT2-03: Reject outgoing / debit SMS across all providers so Send Money / Cash Out
   // is NEVER credited or announced by the soundbox as an incoming payment.
+  // Note: Do not block "uddokta:" globally since legitimate Nagad Cash In Received includes "Uddokta:".
   static final _globalOutgoingDebit = RegExp(
-    r'\b(?:send\s+money|cash\s*out|sent\s+(?:tk|bdt)|paid\s+(?:tk|bdt)|payment\s+successful|payment\s+of\s+(?:tk|bdt)|mobile\s*recharge|bill\s*pay|debited|debit\s+alert|withdrawn|receiver:|uddokta:|purchase\s+of)\b',
+    r'\b(?:send\s+money|cash\s*out|sent\s+(?:tk|bdt)|paid\s+(?:tk|bdt)|payment\s+successful|payment\s+of\s+(?:tk|bdt)|mobile\s*recharge|bill\s*pay|debited|debit\s+alert|withdrawn|receiver:|purchase\s+of)\b',
     caseSensitive: false,
   );
 
@@ -87,9 +88,9 @@ class MfsSmsParser {
 
   // ── Nagad ────────────────────────────────────────────────────────────────
   static final _nagadTrx    = RegExp(r'(?:TxnID|TrxID):\s*([A-Z0-9]+)',             caseSensitive: false);
-  static final _nagadAmount = RegExp(r'(?:Received\s+Amount:?\s*Tk|Amount:?\s*Tk)\s*([\d,]+\.?\d*)', caseSensitive: false);
+  static final _nagadAmount = RegExp(r'(?:Received\s+Amount:?\s*Tk|Amount:?\s*Tk|received\s+Tk)\s*([\d,]+\.?\d*)', caseSensitive: false);
   static final _nagadCredit = RegExp(r'\b(?:money\s+received|received\s+amount|cash\s+in|payment\s+received|received\s+tk)\b', caseSensitive: false);
-  static final _nagadSender = RegExp(r'(?:from|Sender:?)\s*([0-9+]+)',               caseSensitive: false);
+  static final _nagadSender = RegExp(r'(?:from|Sender:?|Customer:?|Uddokta:?)\s*([0-9+]+)', caseSensitive: false);
   static final _nagadBal    = RegExp(r'Balance:?\s*Tk\s*([\d,]+\.?\d*)',             caseSensitive: false);
 
   // ── Rocket ───────────────────────────────────────────────────────────────

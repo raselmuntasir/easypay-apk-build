@@ -93,6 +93,16 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     val list = readRecentInboxSms(minutes)
                     result.success(list)
                 }
+                "syncBackgroundCredentials" -> {
+                    val token = call.argument<String>("token") ?: ""
+                    val backendUrl = call.argument<String>("backendUrl")
+                    if (token.isNotBlank()) {
+                        SecureTokenBridge.saveCredentials(this, token, backendUrl)
+                    } else {
+                        SecureTokenBridge.clearCredentials(this)
+                    }
+                    result.success(true)
+                }
                 "installApk" -> {
                     try {
                         val filePath = call.argument<String>("filePath")

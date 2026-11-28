@@ -37,33 +37,33 @@ jobs:
           echo "ANDROID_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_STORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$KPASS" >> "$GITHUB_ENV"
-      - name: Build Release APK (v1.4.0)
+      - name: Build Release APK (v1.4.1)
         working-directory: zinipay_forwarder
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
-          sha256sum build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk | awk '{print $1}' > build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256
-          echo "APK_SHA256=$(cat build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256)"
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk
+          sha256sum build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk | awk '{print $1}' > build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk.sha256
+          echo "APK_SHA256=$(cat build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk.sha256)"
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: easypay-apk-v1.4.0
+          name: easypay-apk-v1.4.1
           path: |
-            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
-            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256
-      - name: Publish Release v1.4.0
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk.sha256
+      - name: Publish Release v1.4.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0
-          name: EasyPay Agent v1.4.0
+          tag_name: v1.4.1
+          name: EasyPay Agent v1.4.1
           body: |
-            Security hardening release (v1.4.0+5):
+            Security hardening release (v1.4.1+5):
             - Backend-confirmed Bengali Soundbox (announces only after authoritative server HTTP 201)
             - Strict Dart MFS sender allowlist & outgoing debit SMS rejection
             - Encrypted credential & SMS vault via FlutterSecureStorage (Android Keystore)
             - Strict HTTPS trusted backend allowlist enforcement in Dart ApiClient & CSPRNG Device ID
             - CSV export formula-injection sanitization
           files: |
-            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk
-            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.0.apk.sha256
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk
+            zinipay_forwarder/build/app/outputs/flutter-apk/EasyPay-Agent-v1.4.1.apk.sha256

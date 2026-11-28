@@ -1,10 +1,21 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../security/security_utils.dart';
 
 class LocalVault {
+  static const MethodChannel _bgChannel = MethodChannel(AppConfig.methodChannelName);
+
+  static Future<void> _syncNativeBackgroundVault(String token, String backendUrl) async {
+    try {
+      await _bgChannel.invokeMethod('syncBackgroundCredentials', {
+        'token': token,
+        'backendUrl': backendUrl,
+      });
+    } catch (_) {}
+  }
   static const String _keyDeviceId = 'zp_device_id';
   static const String _keyDeviceToken = 'zp_device_token';
   static const String _keyDeviceName = 'zp_device_name';
@@ -86,6 +97,13 @@ class LocalVault {
       await prefs.setString(_keyBackendUrl, AppConfig.defaultProductionBackendUrl);
     }
 
+    final effectiveUrl = (storedUrl != null && AppConfig.isTrustedBackendUrl(storedUrl))
+        ? storedUrl
+        : AppConfig.defaultProductionBackendUrl;
+    if (token.isNotEmpty) {
+      await _syncNativeBackgroundVault(token, effectiveUrl);
+    }
+
     return LocalVault(
       prefs,
       secure,
@@ -118,6 +136,7 @@ class LocalVault {
     _cachedDeviceToken = token.trim();
     await _secureStorage.write(key: _keyDeviceToken, value: _cachedDeviceToken);
     await _prefs.remove(_keyDeviceToken);
+    await _syncNativeBackgroundVault(_cachedDeviceToken, backendUrl);
   }
 
   String get merchantId => _prefs.getString(_keyMerchantId) ?? '';
@@ -243,6 +262,7 @@ class LocalVault {
     await _prefs.remove(_keyMerchantId);
     await _prefs.remove(_keyMerchantName);
     await _prefs.remove(_keyOfflineQueue);
+    await _syncNativeBackgroundVault('', backendUrl);
     await addLog('Device Disconnected', 'Encrypted auth credentials and queue cleared by user');
   }
 }

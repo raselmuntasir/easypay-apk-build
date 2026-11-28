@@ -80,12 +80,11 @@ class MfsNotificationListener : NotificationListenerService() {
     }
 
     private fun forwardNotificationToBackend(context: Context, provider: String, title: String, body: String) {
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val token = prefs.getString("flutter.zp_device_token", null)
+        val token = SecureTokenBridge.getDeviceToken(context)
         if (token.isNullOrBlank()) return
 
         // RT-13 & RT-06: Replace dangling legacy domain and enforce HTTPS allowlisted host
-        val baseUrl = prefs.getString("flutter.zp_backend_url", "https://easypay-bd.vercel.app") ?: "https://easypay-bd.vercel.app"
+        val baseUrl = SecureTokenBridge.getBackendUrl(context)
         val parsed = try { URL(baseUrl) } catch (_: Exception) { return }
         if (parsed.protocol != "https" || !ALLOWED_BACKEND_HOSTS.contains(parsed.host.lowercase())) {
             Log.w(TAG, "Blocked notification forwarding to untrusted host")
@@ -101,6 +100,7 @@ class MfsNotificationListener : NotificationListenerService() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("X-App-Version", "1.4.1")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -110,6 +110,7 @@ class MfsNotificationListener : NotificationListenerService() {
                     put("sms", "$title: $body")
                     put("sender", provider)
                     put("source", "APP_NOTIFICATION")
+                    put("app_version", "1.4.1")
                     put("received_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
                 }
 

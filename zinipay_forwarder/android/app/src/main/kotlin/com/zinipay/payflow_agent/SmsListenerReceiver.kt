@@ -109,11 +109,10 @@ class SmsListenerReceiver : BroadcastReceiver() {
     }
 
     private fun forwardToBackend(context: Context, sender: String, body: String, simSlot: Int, carrier: String) {
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val token = prefs.getString("flutter.zp_device_token", null)
+        val token = SecureTokenBridge.getDeviceToken(context)
         if (token.isNullOrBlank()) return
 
-        val baseUrl = prefs.getString("flutter.zp_backend_url", "https://easypay-bd.vercel.app") ?: "https://easypay-bd.vercel.app"
+        val baseUrl = SecureTokenBridge.getBackendUrl(context)
         val parsed = try { URL(baseUrl) } catch (_: Exception) { return }
         // RT-06: Enforce HTTPS and trusted official backend host before transmitting SMS data
         if (parsed.protocol != "https" || !ALLOWED_BACKEND_HOSTS.contains(parsed.host.lowercase())) {
@@ -130,6 +129,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("X-App-Version", "1.4.1")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -141,6 +141,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                     put("sim_slot", simSlot)
                     put("carrier", carrier)
                     put("source", "SMS")
+                    put("app_version", "1.4.1")
                     put("received_at", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date()))
                 }
 

@@ -1,7 +1,7 @@
 name: payflow_agent
 description: EasyPay MFS Telephony Forwarder Agent developed by Rasel. Real-time verification for bKash, Nagad, Rocket, Upay & Banks.
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.4.1+6
 homepage: https://easypaybd.com
 
 environment:
