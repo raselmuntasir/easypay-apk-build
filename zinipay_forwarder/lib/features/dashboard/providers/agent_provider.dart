@@ -322,6 +322,7 @@ class AgentNotifier extends StateNotifier<AgentState> {
       simSlot: simSlot,
       carrier: carrier,
       source: source,
+      smsOrigin: sender,
     );
     return _queueService.enqueue(transaction);
   }
@@ -340,10 +341,11 @@ class AgentNotifier extends StateNotifier<AgentState> {
     return ingestedCount;
   }
 
-  /// Triggers manual sync of offline queue
+  /// Triggers manual sync of offline queue + recent missed MFS inbox SMS (last 3 hours)
   Future<void> syncNow() async {
     state = state.copyWith(isSyncing: true);
     await pingBackend();
+    await resyncRecentSms(minutes: 180);
     await _queueService.processQueue();
     state = state.copyWith(isSyncing: false, lastSyncedAt: DateTime.now());
   }

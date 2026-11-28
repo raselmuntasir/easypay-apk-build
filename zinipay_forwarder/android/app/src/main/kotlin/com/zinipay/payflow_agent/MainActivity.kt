@@ -348,38 +348,43 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
 
     private fun readRecentInboxSms(minutesBack: Int): List<Map<String, Any>> {
         val result = mutableListOf<Map<String, Any>>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            return result
+        }
         val cutOffTime = System.currentTimeMillis() - (minutesBack * 60 * 1000L)
 
-        val cursor = contentResolver.query(
-            Telephony.Sms.Inbox.CONTENT_URI,
-            arrayOf(Telephony.Sms.Inbox.ADDRESS, Telephony.Sms.Inbox.BODY, Telephony.Sms.Inbox.DATE),
-            "${Telephony.Sms.Inbox.DATE} >= ?",
-            arrayOf(cutOffTime.toString()),
-            "${Telephony.Sms.Inbox.DATE} DESC"
-        )
+        try {
+            val cursor = contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI,
+                arrayOf(Telephony.Sms.Inbox.ADDRESS, Telephony.Sms.Inbox.BODY, Telephony.Sms.Inbox.DATE),
+                "${Telephony.Sms.Inbox.DATE} >= ?",
+                arrayOf(cutOffTime.toString()),
+                "${Telephony.Sms.Inbox.DATE} DESC"
+            )
 
-        cursor?.use {
-            val addrIdx = it.getColumnIndex(Telephony.Sms.Inbox.ADDRESS)
-            val bodyIdx = it.getColumnIndex(Telephony.Sms.Inbox.BODY)
-            val dateIdx = it.getColumnIndex(Telephony.Sms.Inbox.DATE)
+            cursor?.use {
+                val addrIdx = it.getColumnIndex(Telephony.Sms.Inbox.ADDRESS)
+                val bodyIdx = it.getColumnIndex(Telephony.Sms.Inbox.BODY)
+                val dateIdx = it.getColumnIndex(Telephony.Sms.Inbox.DATE)
 
-            while (it.moveToNext()) {
-                val sender = if (addrIdx >= 0) it.getString(addrIdx) ?: "" else ""
-                val body = if (bodyIdx >= 0) it.getString(bodyIdx) ?: "" else ""
-                val timestamp = if (dateIdx >= 0) it.getLong(dateIdx) else 0L
+                while (it.moveToNext()) {
+                    val sender = if (addrIdx >= 0) it.getString(addrIdx) ?: "" else ""
+                    val body = if (bodyIdx >= 0) it.getString(bodyIdx) ?: "" else ""
+                    val timestamp = if (dateIdx >= 0) it.getLong(dateIdx) else 0L
 
-                // RT-01: Only read SMS from verified official MFS/Bank sender IDs
-                if (SmsListenerReceiver.isOfficialMfsSender(sender)) {
-                    result.add(
-                        mapOf(
-                            "sender" to sender,
-                            "body" to body,
-                            "timestamp" to timestamp
+                    // RT-01: Only read SMS from verified official MFS/Bank sender IDs
+                    if (SmsListenerReceiver.isOfficialMfsSender(sender)) {
+                        result.add(
+                            mapOf(
+                                "sender" to sender,
+                                "body" to body,
+                                "timestamp" to timestamp
+                            )
                         )
-                    )
+                    }
                 }
             }
-        }
+        } catch (_: Exception) {}
         return result
     }
 

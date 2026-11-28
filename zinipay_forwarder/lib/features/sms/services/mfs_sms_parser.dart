@@ -22,7 +22,7 @@ class ParsedMfsResult {
     this.error,
   });
 
-  SmsTransaction toTransaction({int? simSlot, String? carrier, String? source = 'SMS'}) {
+  SmsTransaction toTransaction({int? simSlot, String? carrier, String? source = 'SMS', String? smsOrigin}) {
     final cleanTrx    = (trxId ?? '').toUpperCase();
     final cleanAmount = amount ?? 0.0;
     final fingerprint = SecurityUtils.generateFingerprint(provider, cleanTrx, cleanAmount);
@@ -39,6 +39,7 @@ class ParsedMfsResult {
       simSlot:    simSlot,
       carrier:    carrier,
       source:     source,
+      smsOrigin:  (smsOrigin != null && smsOrigin.trim().isNotEmpty) ? smsOrigin.trim() : provider,
     );
   }
 

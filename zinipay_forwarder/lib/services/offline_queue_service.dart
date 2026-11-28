@@ -22,10 +22,11 @@ class OfflineQueueService {
     ApiClient? apiClient,
   })  : _vault = vault,
         _apiClient = apiClient ?? ApiClient() {
-    // Populate seen fingerprints from existing history to prevent duplicates
+    // Populate seen fingerprints ONLY from confirmed (processed/matched) history so failed items can be resynced
     for (final item in _vault.getTransactionHistory()) {
+      final status = item['status'] as String?;
       final fp = item['fingerprint'] as String?;
-      if (fp != null && fp.isNotEmpty) {
+      if ((status == 'processed' || status == 'matched') && fp != null && fp.isNotEmpty) {
         _processedFingerprints.add(fp);
       }
     }
@@ -120,12 +121,16 @@ class OfflineQueueService {
       final history = getHistory();
 
       for (var item in queue) {
+        // Send official SMS carrier origin (e.g. NAGAD, 16167, bKash, 16247) — NEVER the customer's phone number (item.sender)
+        final carrierSender = (item.smsOrigin != null && item.smsOrigin!.trim().isNotEmpty)
+            ? item.smsOrigin!.trim()
+            : item.provider;
         final res = await _apiClient.ingestSms(
           backendUrl: _vault.backendUrl,
           deviceToken: _vault.deviceToken,
           deviceId: _vault.deviceId,
           sms: item.rawSms,
-          sender: item.sender,
+          sender: carrierSender,
           receivedAt: item.receivedAt,
           simSlot: item.simSlot,
           carrier: item.carrier,

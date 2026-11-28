@@ -1,7 +1,7 @@
 class AppConfig {
   static const String appName = 'EasyPay Agent';
   static const String appTagline = 'Secure Payment Forwarder';
-  static const String appVersion = '1.4.2';
+  static const String appVersion = '1.4.3';
   static const String developerName = 'Rasel';
   static const String developerWebsite = 'https://easypay-bd.vercel.app';
   static const String privacyPolicyUrl = 'https://easypay-bd.vercel.app/privacy';

@@ -25,6 +25,7 @@ class SmsTransaction {
   final int? simSlot;
   final String? carrier;
   final String? source;
+  final String? smsOrigin;
 
   const SmsTransaction({
     required this.id,
@@ -42,6 +43,7 @@ class SmsTransaction {
     this.simSlot,
     this.carrier,
     this.source = 'SMS',
+    this.smsOrigin,
   });
 
   SmsTransaction copyWith({
@@ -60,6 +62,7 @@ class SmsTransaction {
     int? simSlot,
     String? carrier,
     String? source,
+    String? smsOrigin,
   }) {
     return SmsTransaction(
       id: id ?? this.id,
@@ -77,6 +80,7 @@ class SmsTransaction {
       simSlot: simSlot ?? this.simSlot,
       carrier: carrier ?? this.carrier,
       source: source ?? this.source,
+      smsOrigin: smsOrigin ?? this.smsOrigin,
     );
   }
 
@@ -97,6 +101,7 @@ class SmsTransaction {
       'sim_slot': simSlot,
       'carrier': carrier,
       'source': source,
+      'sms_origin': smsOrigin,
     };
   }
 
@@ -120,6 +125,7 @@ class SmsTransaction {
       simSlot: json['sim_slot'] as int?,
       carrier: json['carrier'] as String?,
       source: json['source'] as String? ?? 'SMS',
+      smsOrigin: json['sms_origin'] as String?,
     );
   }
 }
