@@ -137,7 +137,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.setRequestProperty("X-App-Version", "1.4.3")
+                conn.setRequestProperty("X-App-Version", "1.4.4")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -149,7 +149,7 @@ class SmsListenerReceiver : BroadcastReceiver() {
                     put("sim_slot", simSlot)
                     put("carrier", carrier)
                     put("source", "SMS")
-                    put("app_version", "1.4.3")
+                    put("app_version", "1.4.4")
                     put("received_at", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date()))
                 }
 

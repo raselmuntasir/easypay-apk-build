@@ -27,6 +27,8 @@ class MfsNotificationListener : NotificationListenerService() {
             "com.bKash.merchantapp" to "bKash",
             "com.konasl.nagad" to "Nagad",
             "com.konasl.nagad.customer" to "Nagad",
+            "com.konasl.nagad.merchant" to "Nagad",
+            "com.konasl.nagad.uddokta" to "Nagad",
             "com.dbbl.nexus.pay" to "Rocket",
             "com.dbbl.rocket" to "Rocket",
             "com.dbbl.mbs.apps.main" to "Rocket",
@@ -100,7 +102,7 @@ class MfsNotificationListener : NotificationListenerService() {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; utf-8")
                 conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.setRequestProperty("X-App-Version", "1.4.3")
+                conn.setRequestProperty("X-App-Version", "1.4.4")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
                 conn.doOutput = true
@@ -110,7 +112,7 @@ class MfsNotificationListener : NotificationListenerService() {
                     put("sms", "$title: $body")
                     put("sender", provider)
                     put("source", "APP_NOTIFICATION")
-                    put("app_version", "1.4.3")
+                    put("app_version", "1.4.4")
                     put("received_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
                 }
 
