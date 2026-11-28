@@ -43,6 +43,11 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "startForegroundService" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
+                        }
+                    }
                     val intent = Intent(this, ForegroundSyncService::class.java).apply {
                         action = ForegroundSyncService.ACTION_START
                     }
@@ -98,12 +103,15 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     result.success(receiveOk && readOk)
                 }
                 "requestSmsPermissions" -> {
-                    val perms = arrayOf(
+                    val perms = mutableListOf(
                         Manifest.permission.RECEIVE_SMS,
                         Manifest.permission.READ_SMS,
                         Manifest.permission.READ_PHONE_STATE
                     )
-                    ActivityCompat.requestPermissions(this, perms, 1001)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    ActivityCompat.requestPermissions(this, perms.toTypedArray(), 1001)
                     result.success(true)
                 }
                 "openAppSettings" -> {

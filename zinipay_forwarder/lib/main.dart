@@ -35,6 +35,9 @@ class _EasyPayForwarderAppState extends ConsumerState<EasyPayForwarderApp> {
   @override
   void initState() {
     super.initState();
+    // 0. Start 24/7 native ForegroundSyncService (persistent notification + 60s background heartbeat)
+    _telephonyChannel.startForegroundService();
+
     // 1. Listen for platform SMS events emitted by Android SmsListenerReceiver (Dual-SIM aware)
     _telephonyChannel.startListening((data) {
       final sender = data['sender']?.toString() ?? '';

@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
@@ -36,7 +37,7 @@ class ForegroundSyncService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
         private const val HEARTBEAT_INTERVAL_MS = 60_000L
-        private const val APP_VERSION = "1.4.4"
+        private const val APP_VERSION = "1.4.5"
         private val ALLOWED_BACKEND_HOSTS = setOf("easypay-bd.vercel.app")
     }
 
@@ -60,7 +61,11 @@ class ForegroundSyncService : Service() {
             "EasyPay Agent Active",
             "Monitoring incoming MFS payments in real-time"
         )
-        startForeground(NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
         startBackgroundHeartbeatLoop()
 
         return START_STICKY

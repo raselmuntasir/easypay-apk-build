@@ -430,12 +430,20 @@ class AgentNotifier extends StateNotifier<AgentState> {
 
     await pingBackend();
     await _refreshDeviceInfo();
+    if (state.isServiceRunning) {
+      unawaited(_telephonyChannel.startForegroundService());
+    }
     await _vault.addLog('Pairing Config Updated', 'Connected to $merchantName ($merchantId)');
   }
 
-  /// Start / Stop Background Service state
+  /// Start / Stop Background Service state (actually starts/stops native Android ForegroundSyncService)
   void setBackgroundServiceRunning(bool running) {
     state = state.copyWith(isServiceRunning: running);
+    if (running) {
+      unawaited(_telephonyChannel.startForegroundService());
+    } else {
+      unawaited(_telephonyChannel.stopForegroundService());
+    }
     _vault.addLog('Background Service', running ? 'Service Started' : 'Service Stopped');
   }
 
