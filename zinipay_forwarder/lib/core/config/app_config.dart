@@ -31,7 +31,20 @@ class AppConfig {
   static bool isTrustedUpdateUrl(String rawUrl) {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null || uri.scheme != 'https') return false;
-    return allowedUpdateHosts.contains(uri.host.toLowerCase());
+    final host = uri.host.toLowerCase();
+    if (!allowedUpdateHosts.contains(host)) return false;
+    // AUD-012: Scope github.com strictly to the official EasyPay release repository path
+    if (host == 'github.com') {
+      return uri.path.startsWith('/raselmuntasir/easypay-apk-build/releases/download/') &&
+          uri.path.toLowerCase().endsWith('.apk') &&
+          !uri.path.contains('..');
+    }
+    if (host == 'easypay-bd.vercel.app') {
+      return uri.path.startsWith('/downloads/') &&
+          uri.path.toLowerCase().endsWith('.apk') &&
+          !uri.path.contains('..');
+    }
+    return true;
   }
 
   // Backend Endpoints

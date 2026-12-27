@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../services/update_service.dart';
 import '../../connection/presentation/connection_screen.dart';
 import '../../logs/presentation/activity_logs_screen.dart';
@@ -22,7 +23,6 @@ class _AgentShellState extends ConsumerState<AgentShell> {
   @override
   void initState() {
     super.initState();
-    // Auto-check for OTA App Updates silently in the background
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final serverUrl = ref.read(agentProvider).serverUrl;
@@ -33,8 +33,8 @@ class _AgentShellState extends ConsumerState<AgentShell> {
 
   final List<Widget> _screens = const [
     DashboardScreen(),
-    ActivityLogsScreen(),   // ← upgraded from SmsActivityScreen
-    StatsScreen(),          // ← NEW: charts & stats
+    ActivityLogsScreen(),
+    StatsScreen(),
     ConnectionScreen(),
     SettingsScreen(),
   ];
@@ -50,44 +50,51 @@ class _AgentShellState extends ConsumerState<AgentShell> {
         index: _currentIndex,
         children: _screens,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
-        items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.dashboard_outlined),
-            activeIcon: const Icon(Icons.dashboard),
-            label: loc.tr('nav_home'),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: context.borderColor),
           ),
-          BottomNavigationBarItem(
-            icon: Badge(
-              isLabelVisible: pendingCount > 0,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.receipt_long_outlined),
+        ),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (i) => setState(() => _currentIndex = i),
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home_rounded),
+              label: loc.tr('nav_home'),
             ),
-            activeIcon: Badge(
-              isLabelVisible: pendingCount > 0,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.receipt_long),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: pendingCount > 0,
+                label: Text('$pendingCount'),
+                child: const Icon(Icons.receipt_long_outlined),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: pendingCount > 0,
+                label: Text('$pendingCount'),
+                child: const Icon(Icons.receipt_long_rounded),
+              ),
+              label: loc.tr('nav_activity'),
             ),
-            label: loc.tr('nav_activity'),
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.bar_chart_outlined),
-            activeIcon: Icon(Icons.bar_chart),
-            label: 'পরিসংখ্যান',
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.devices_outlined),
-            activeIcon: const Icon(Icons.devices),
-            label: loc.tr('nav_connection'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.settings_outlined),
-            activeIcon: const Icon(Icons.settings),
-            label: loc.tr('nav_settings'),
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.show_chart_outlined),
+              selectedIcon: Icon(Icons.show_chart_rounded),
+              label: 'পরিসংখ্যান',
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.devices_outlined),
+              selectedIcon: const Icon(Icons.devices_rounded),
+              label: loc.tr('nav_connection'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings_rounded),
+              label: loc.tr('nav_settings'),
+            ),
+          ],
+        ),
       ),
     );
   }

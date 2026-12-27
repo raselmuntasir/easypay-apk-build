@@ -60,9 +60,11 @@ class MfsNotificationListener : NotificationListenerService() {
         }
 
         if (fullBody.isBlank() && title.isBlank()) return
+        // AUD-021: Block OTP, login alert, promo, and outgoing debit notifications before forwarding off-device
+        if (!SmsListenerReceiver.isIncomingCreditMessage("$title $fullBody")) return
 
         // RT-16: Never log raw MFS notification bodies/OTPs to logcat
-        Log.d(TAG, "MFS Notification intercepted from verified package $packageName ($provider)")
+        Log.d(TAG, "MFS Credit Notification intercepted from verified package $packageName ($provider)")
 
         val notificationData = mapOf(
             "package_name" to packageName,
@@ -108,7 +110,6 @@ class MfsNotificationListener : NotificationListenerService() {
                 conn.doOutput = true
 
                 val payload = JSONObject().apply {
-                    put("device_id", token)
                     put("sms", "$title: $body")
                     put("sender", provider)
                     put("source", "APP_NOTIFICATION")

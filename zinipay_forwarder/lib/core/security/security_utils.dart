@@ -22,11 +22,17 @@ class SecurityUtils {
     return '$prefix••••••••$suffix';
   }
 
-  /// Masks sensitive numeric details inside raw SMS for logs/diagnostics
+  /// Masks sensitive numeric details (phones & MFS/bank balances) inside raw SMS for logs/diagnostics (AUD-021)
   static String sanitizeRawSms(String rawSms) {
-    // Mask phone numbers inside text
-    return rawSms.replaceAllMapped(RegExp(r'01[3-9]\d{8}'), (match) {
-      return maskPhoneNumber(match.group(0)!);
+    final redactedBal = rawSms.replaceAllMapped(
+      RegExp(
+        r'((?:(?:Available|Avail\.?|Avl\.?|Current|Cur\.?|New|A\/C|Ac)\s+)?Bal(?:ance)?(?:\s+is)?\s*[:=]?\s*(?:Tk\.?|BDT\.?|৳)?\s*)[\d,]+(?:\.\d+)?',
+        caseSensitive: false,
+      ),
+      (m) => '${m.group(1)}[REDACTED]',
+    );
+    return redactedBal.replaceAllMapped(RegExp(r'(?:\+?88)?(01[3-9]\d{8})'), (match) {
+      return maskPhoneNumber(match.group(1)!);
     });
   }
 

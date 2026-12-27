@@ -18,10 +18,10 @@ android {
 
     defaultConfig {
         applicationId = "dev.rasel.easypay"
-        minSdk = maxOf(flutter.minSdkVersion, 21) // Android 5.0 Lollipop (required by flutter_secure_storage)
+        minSdk = maxOf(flutter.minSdkVersion, 24) // Android 7.0+ (required for V2/V3 APK signature security & modern TLS)
         targetSdk = 34 // Android 14 (Universal Production Compatibility)
-        versionCode = 7
-        versionName = "1.4.2"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
 
         ndk {
             abiFilters.clear()
@@ -43,15 +43,20 @@ android {
             keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: props.getProperty("keyAlias") ?: ""
             keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: props.getProperty("keyPassword") ?: ""
             storePassword = System.getenv("ANDROID_STORE_PASSWORD") ?: props.getProperty("storePassword") ?: ""
-            enableV1Signing = true
+            enableV1Signing = false
             enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("release")
         }
     }

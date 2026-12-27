@@ -377,16 +377,25 @@ class UpdateService {
     // Run Asynchronous Download
     () async {
       try {
+        final sha256Clean = info.sha256.trim().toLowerCase();
+        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256Clean)) {
+          throw Exception('Update blocked: release SHA-256 checksum missing or invalid');
+        }
+        if (!AppConfig.isTrustedUpdateUrl(info.downloadUrl)) {
+          throw Exception('Untrusted APK update host blocked');
+        }
+
         final tempDir = await getTemporaryDirectory();
-        final apkPath = '${tempDir.path}/EasyPay_agent_v${info.latestVersion}.apk';
+        final updatesDir = Directory('${tempDir.path}/updates');
+        if (!await updatesDir.exists()) {
+          await updatesDir.create(recursive: true);
+        }
+        final safeVer = info.latestVersion.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '');
+        final apkPath = '${updatesDir.path}/EasyPay_agent_v${safeVer.isEmpty ? 'latest' : safeVer}.apk';
         final file = File(apkPath);
 
         if (await file.exists()) {
           await file.delete();
-        }
-
-        if (!AppConfig.isTrustedUpdateUrl(info.downloadUrl)) {
-          throw Exception('Untrusted APK update host blocked');
         }
 
         final client = http.Client();
@@ -396,13 +405,26 @@ class UpdateService {
           client.close();
           throw Exception('HTTP ${response.statusCode} while downloading update');
         }
+        final finalUrl = response.request?.url.toString() ?? info.downloadUrl;
+        if (!AppConfig.isTrustedUpdateUrl(finalUrl)) {
+          client.close();
+          throw Exception('Redirected APK host is not trusted');
+        }
 
+        const int maxApkBytes = 100 * 1024 * 1024; // 100 MB cap
         totalBytes = response.contentLength ?? 0;
+        if (totalBytes > maxApkBytes) {
+          client.close();
+          throw Exception('APK size exceeds safety limit');
+        }
         final sink = file.openWrite();
 
         await response.stream.listen((chunk) {
-          sink.add(chunk);
           receivedBytes += chunk.length;
+          if (receivedBytes > maxApkBytes) {
+            throw Exception('APK download exceeded safety limit');
+          }
+          sink.add(chunk);
           if (totalBytes > 0) {
             dialogSetState?.call(() {
               progress = receivedBytes / totalBytes;
@@ -419,8 +441,8 @@ class UpdateService {
           Navigator.of(context, rootNavigator: true).pop();
         }
 
-        // Trigger Android Native Package Installer with package + SHA-256 verification (RT-06)
-        final success = await _telephony.installApk(apkPath, expectedSha256: info.sha256);
+        // Trigger Android Native Package Installer with mandatory package + SHA-256 verification (AUD-012)
+        final success = await _telephony.installApk(apkPath, expectedSha256: sha256Clean);
         if (!success && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

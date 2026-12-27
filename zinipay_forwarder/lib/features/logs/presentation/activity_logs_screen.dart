@@ -1,27 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_kit.dart';
+import '../../../services/csv_export_service.dart';
 import '../../dashboard/providers/agent_provider.dart';
 import '../../sms/models/sms_transaction.dart';
-import '../../sms/services/mfs_sms_parser.dart';
-import '../../../services/csv_export_service.dart';
 
 class ActivityLogsScreen extends ConsumerStatefulWidget {
   const ActivityLogsScreen({super.key});
 
   @override
-  ConsumerState<ActivityLogsScreen> createState() => _ActivityLogsScreenState();
+  ConsumerState<ActivityLogsScreen> createState() =>
+      _ActivityLogsScreenState();
 }
 
 class _ActivityLogsScreenState extends ConsumerState<ActivityLogsScreen> {
   String _selectedProvider = 'All';
-  String _selectedStatus   = 'All';
-  String _searchQuery      = '';
-  final _searchCtrl        = TextEditingController();
+  String _selectedStatus = 'All';
+  String _searchQuery = '';
+  final _searchCtrl = TextEditingController();
 
-  static const _providers = ['All', 'bKash', 'Nagad', 'Rocket', 'Upay', 'DBBL', 'BRAC', 'IslamiBank', 'CityBank'];
-  static const _statuses  = ['All', 'received', 'forwarded', 'failed', 'rejected'];
+  static const _providers = [
+    'All',
+    'bKash',
+    'Nagad',
+    'Rocket',
+    'Upay',
+    'DBBL',
+    'BRAC',
+    'IslamiBank',
+    'CityBank',
+  ];
+  static const _statuses = ['All', 'received', 'forwarded', 'failed', 'rejected'];
 
   @override
   void dispose() {
@@ -31,8 +44,10 @@ class _ActivityLogsScreenState extends ConsumerState<ActivityLogsScreen> {
 
   List<SmsTransaction> _filtered(List<SmsTransaction> all) {
     return all.where((t) {
-      final providerOk = _selectedProvider == 'All' || t.provider == _selectedProvider;
-      final statusOk   = _selectedStatus   == 'All' || t.status.name == _selectedStatus;
+      final providerOk =
+          _selectedProvider == 'All' || t.provider == _selectedProvider;
+      final statusOk =
+          _selectedStatus == 'All' || t.status.name == _selectedStatus;
       final q = _searchQuery.toLowerCase();
       final searchOk = q.isEmpty ||
           t.trxId.toLowerCase().contains(q) ||
@@ -46,261 +61,261 @@ class _ActivityLogsScreenState extends ConsumerState<ActivityLogsScreen> {
   @override
   Widget build(BuildContext context) {
     final agentState = ref.watch(agentProvider);
-    final loc        = AppLocalizations(agentState.language);
-    final history    = agentState.transactionHistory;
-    final queue      = agentState.offlineQueue;
-    final all        = [...history, ...queue];
-    final filtered   = _filtered(all);
-    final currency   = NumberFormat('#,##0.00');
+    final loc = AppLocalizations(agentState.language);
+    final isBn = agentState.language == 'bn';
+    final all = [...agentState.transactionHistory, ...agentState.offlineQueue];
+    final filtered = _filtered(all);
+    final currency = NumberFormat('#,##0.00');
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(loc.tr('activity')),
-        actions: [
-          if (all.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.download),
-              tooltip: 'Export CSV',
-              onPressed: () => CsvExportService.exportAndShare(all),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // ── Search bar ──────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => setState(() => _searchQuery = v),
-              decoration: InputDecoration(
-                hintText: 'TrxID বা sender খুঁজুন...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () { _searchCtrl.clear(); setState(() => _searchQuery = ''); },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ),
-          // ── Filter chips ────────────────────────────────────────────────
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              children: [
-                ..._providers.map((p) => _FilterChip(
-                  label: p,
-                  selected: _selectedProvider == p,
-                  color: p == 'All' ? Colors.grey : Color(ParsedMfsResult.colorFor(p)),
-                  onTap: () => setState(() => _selectedProvider = p),
-                )),
-                const SizedBox(width: 4),
-                const VerticalDivider(width: 1),
-                const SizedBox(width: 4),
-                ..._statuses.skip(1).map((s) => _FilterChip(
-                  label: s,
-                  selected: _selectedStatus == s,
-                  color: _statusColor(s),
-                  onTap: () => setState(() => _selectedStatus = s),
-                )),
-              ],
-            ),
-          ),
-          // ── Summary bar ──────────────────────────────────────────────────
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Theme.of(context).dividerColor),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('${filtered.length} টি রেকর্ড', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                Text(
-                  '৳ ${currency.format(filtered.fold(0.0, (s, t) => s + t.amount))}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF6366F1)),
-                ),
-              ],
-            ),
-          ),
-          // ── List ─────────────────────────────────────────────────────────
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.inbox_outlined, size: 54, color: Colors.grey),
-                        const SizedBox(height: 12),
-                        Text('কোনো রেকর্ড পাওয়া যায়নি', style: TextStyle(color: Colors.grey.shade500)),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
-                    itemBuilder: (ctx, i) => _TrxCard(trx: filtered[i]),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _statusColor(String s) {
-    switch (s) {
-      case 'forwarded': return const Color(0xFF10B981);
-      case 'failed':    return const Color(0xFFEF4444);
-      case 'rejected':  return const Color(0xFFF59E0B);
-      default:          return const Color(0xFF38BDF8);
-    }
-  }
-}
-
-// ── Filter chip widget ────────────────────────────────────────────────────────
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final Color color;
-  final VoidCallback onTap;
-  const _FilterChip({required this.label, required this.selected, required this.color, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.15) : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: selected ? color : Colors.grey.shade300),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-              color: selected ? color : Colors.grey,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Transaction card widget ───────────────────────────────────────────────────
-class _TrxCard extends StatelessWidget {
-  final SmsTransaction trx;
-  const _TrxCard({required this.trx});
-
-  @override
-  Widget build(BuildContext context) {
-    final currency = NumberFormat('#,##0.00');
-    final time     = DateFormat('dd MMM, hh:mm a').format(trx.receivedAt);
-    final color    = Color(ParsedMfsResult.colorFor(trx.provider));
-
-    return GestureDetector(
-      onTap: () => _showDetail(context),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Theme.of(context).dividerColor),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 4, offset: const Offset(0, 2)),
-          ],
-        ),
-        child: Row(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Provider badge
-            Container(
-              width: 42, height: 42,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-              child: Center(
-                child: Text(trx.provider[0], style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 16)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            // Info
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(trx.provider, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 13)),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: _statusColor(trx.status).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(4),
+                      const BrandWordmark(),
+                      const Spacer(),
+                      if (all.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.download_rounded),
+                          tooltip: 'Export CSV',
+                          onPressed: () =>
+                              CsvExportService.exportAndShare(all),
                         ),
-                        child: Text(
-                          trx.status.name.toUpperCase(),
-                          style: TextStyle(fontSize: 9, color: _statusColor(trx.status), fontWeight: FontWeight.bold),
-                        ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(trx.trxId, style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Colors.grey)),
-                  Text(trx.sender, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  const SizedBox(height: 14),
+                  Text(
+                    isBn ? 'পেমেন্ট' : 'Payments',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
+                      color: context.textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${loc.tr('app_name')} · ${all.length} '
+                    '${isBn ? 'টি পেমেন্ট' : 'payments'}',
+                    style:
+                        TextStyle(fontSize: 13.5, color: context.mutedColor),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _searchCtrl,
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                    decoration: InputDecoration(
+                      hintText: isBn
+                          ? 'TrxID বা প্রেরক খুঁজুন...'
+                          : 'Search TrxID or sender...',
+                      prefixIcon: Icon(Icons.search_rounded,
+                          color: context.mutedColor),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, size: 19),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                    ),
+                  ),
                 ],
               ),
             ),
-            // Amount + time
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text('৳${currency.format(trx.amount)}',
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                const SizedBox(height: 4),
-                Text(time, style: const TextStyle(fontSize: 10, color: Colors.grey)),
-              ],
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                children: [
+                  for (final p in _providers) ...[
+                    FilterChipPill(
+                      label: p,
+                      selected: _selectedProvider == p,
+                      onTap: () => setState(() => _selectedProvider = p),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  for (final s in _statuses.skip(1)) ...[
+                    FilterChipPill(
+                      label: s,
+                      selected: _selectedStatus == s,
+                      onTap: () => setState(() => _selectedStatus = s),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+              child: SoftCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${filtered.length} ${isBn ? 'টি রেকর্ড' : 'records'}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: context.mutedColor,
+                      ),
+                    ),
+                    Text(
+                      '৳ ${currency.format(filtered.fold(0.0, (s, t) => s + t.amount))}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.inbox_outlined,
+                              size: 48, color: context.mutedColor),
+                          const SizedBox(height: 12),
+                          Text(
+                            isBn
+                                ? 'কোনো রেকর্ড পাওয়া যায়নি'
+                                : 'No records found',
+                            style: TextStyle(color: context.mutedColor),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(height: 10),
+                      itemBuilder: (ctx, i) =>
+                          _TrxCard(trx: filtered[i], isBn: isBn),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  Color _statusColor(SmsStatus s) {
-    switch (s) {
-      case SmsStatus.forwarded: return const Color(0xFF10B981);
-      case SmsStatus.failed:    return const Color(0xFFEF4444);
-      case SmsStatus.rejected:  return const Color(0xFFF59E0B);
-      default:                  return const Color(0xFF38BDF8);
-    }
+(String, Color) statusStyle(SmsStatus s, bool isBn) {
+  switch (s) {
+    case SmsStatus.forwarded:
+    case SmsStatus.matched:
+    case SmsStatus.processed:
+      return (isBn ? 'সিঙ্ক হয়েছে' : 'Synced', AppTheme.successColor);
+    case SmsStatus.failed:
+      return (isBn ? 'ব্যর্থ' : 'Failed', AppTheme.errorColor);
+    case SmsStatus.rejected:
+      return (isBn ? 'বাতিল' : 'Rejected', AppTheme.errorColor);
+    case SmsStatus.retrying:
+      return (isBn ? 'আবার চেষ্টা' : 'Retrying', AppTheme.warningColor);
+    default:
+      return (isBn ? 'পেন্ডিং' : 'Pending', AppTheme.warningColor);
+  }
+}
+
+class _TrxCard extends StatelessWidget {
+  final SmsTransaction trx;
+  final bool isBn;
+  const _TrxCard({required this.trx, required this.isBn});
+
+  @override
+  Widget build(BuildContext context) {
+    final currency = NumberFormat('#,##0.00');
+    final (label, color) = statusStyle(trx.status, isBn);
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
+      onTap: () => _showDetail(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GatewayAvatar(provider: trx.provider, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${currency.format(trx.amount)} BDT',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: context.textColor,
+                      ),
+                    ),
+                    Text(
+                      trx.provider,
+                      style: TextStyle(
+                          fontSize: 13, color: context.mutedColor),
+                    ),
+                  ],
+                ),
+              ),
+              StatusPill(label: label, color: color),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'TrxID: ${trx.trxId}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ),
+              Text(
+                DateFormat('d MMM yyyy, h:mm a').format(trx.receivedAt),
+                style: TextStyle(fontSize: 12, color: context.mutedColor),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   void _showDetail(BuildContext context) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      backgroundColor: Colors.transparent,
       builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
+        initialChildSize: 0.72,
         maxChildSize: 0.95,
-        minChildSize: 0.4,
+        minChildSize: 0.45,
         expand: false,
-        builder: (_, ctrl) => _DetailSheet(trx: trx, ctrl: ctrl),
+        builder: (_, ctrl) => _DetailSheet(trx: trx, ctrl: ctrl, isBn: isBn),
       ),
     );
   }
@@ -309,54 +324,166 @@ class _TrxCard extends StatelessWidget {
 class _DetailSheet extends StatelessWidget {
   final SmsTransaction trx;
   final ScrollController ctrl;
-  const _DetailSheet({required this.trx, required this.ctrl});
+  final bool isBn;
+  const _DetailSheet(
+      {required this.trx, required this.ctrl, required this.isBn});
 
   @override
   Widget build(BuildContext context) {
-    final color = Color(ParsedMfsResult.colorFor(trx.provider));
-    return ListView(
-      controller: ctrl,
-      padding: const EdgeInsets.all(20),
-      children: [
-        Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Container(width: 48, height: 48, decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
-              child: Center(child: Text(trx.provider[0], style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 20)))),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(trx.provider, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 16)),
-              Text(DateFormat('dd MMM yyyy, hh:mm:ss a').format(trx.receivedAt),
-                  style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            ]),
-          ],
-        ),
-        const SizedBox(height: 20),
-        _buildRow('TrxID',   trx.trxId,  mono: true),
-        _buildRow('Amount',  '৳${NumberFormat('#,##0.00').format(trx.amount)}'),
-        _buildRow('Sender',  trx.sender),
-        _buildRow('Status',  trx.status.name.toUpperCase()),
-        const Divider(height: 24),
-        const Text('Raw SMS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
-          child: SelectableText(trx.rawSms, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-        ),
-      ],
+    final (label, color) = statusStyle(trx.status, isBn);
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius:
+            const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: ListView(
+        controller: ctrl,
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        children: [
+          Center(
+            child: Container(
+              width: 42,
+              height: 5,
+              decoration: BoxDecoration(
+                color: context.borderColor,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            isBn ? 'পেমেন্টের বিবরণ' : 'Payment details',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+              color: context.textColor,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
+            child: Column(
+              children: [
+                StatusPill(label: label, color: color),
+                const SizedBox(height: 14),
+                Text(
+                  '${NumberFormat('#,##0.00').format(trx.amount)} BDT',
+                  style: TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: context.textColor,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  isBn ? 'মোট পেমেন্টের পরিমাণ' : 'Total payment amount',
+                  style:
+                      TextStyle(fontSize: 13, color: context.mutedColor),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isBn ? 'লেনদেনের বিবরণ' : 'TRANSACTION DETAILS',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: context.mutedColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _row(context, isBn ? 'গেটওয়ে' : 'Payment gateway',
+                    trx.provider),
+                _row(context, 'TrxID', trx.trxId,
+                    mono: true, copyable: true),
+                _row(context, isBn ? 'প্রেরক' : 'Sender', trx.sender,
+                    copyable: true),
+                _row(
+                  context,
+                  isBn ? 'সময়' : 'Received',
+                  DateFormat('d MMM yyyy, h:mm:ss a').format(trx.receivedAt),
+                ),
+                if (trx.simSlot != null)
+                  _row(context, 'SIM', 'SIM ${trx.simSlot! + 1}'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Raw SMS',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: context.textColor,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                SelectableText(
+                  trx.rawSms,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: context.mutedColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildRow(String label, String value, {bool mono = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        Text(value, style: TextStyle(fontWeight: FontWeight.w600, fontFamily: mono ? 'monospace' : null, fontSize: 13)),
-      ],
-    ),
-  );
+  Widget _row(BuildContext context, String label, String value,
+      {bool mono = false, bool copyable = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label,
+                style:
+                    TextStyle(fontSize: 13.5, color: context.mutedColor)),
+          ),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                fontFamily: mono ? 'monospace' : null,
+                color: mono ? AppTheme.primary : context.textColor,
+              ),
+            ),
+          ),
+          if (copyable)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.copy_rounded,
+                  size: 17, color: context.mutedColor),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: value));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(isBn ? 'কপি হয়েছে' : 'Copied')),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -447,13 +447,19 @@ class AgentNotifier extends StateNotifier<AgentState> {
     _vault.addLog('Background Service', running ? 'Service Started' : 'Service Stopped');
   }
 
-  /// Disconnect Device
+  /// Disconnect Device — wipes all credentials/history/logs and halts native background service (AUD-021)
   Future<void> disconnectDevice() async {
+    _heartbeatTimer?.cancel();
+    await _telephonyChannel.stopForegroundService();
     await _vault.disconnectDevice();
     state = state.copyWith(
+      deviceToken: '',
+      merchantId: '',
+      merchantName: '',
       offlineQueue: [],
       transactionHistory: [],
       isOnline: false,
+      isServiceRunning: false,
     );
   }
 

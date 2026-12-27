@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_kit.dart';
 import '../../../services/biometric_service.dart';
 import '../../../services/csv_export_service.dart';
 import '../../../services/soundbox_service.dart';
@@ -69,10 +71,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
   }
 
   Future<void> _toggleBiometric(bool val) async {
-    if (val) {
-      final ok = await BiometricService.authenticate(reason: 'Biometric lock চালু করতে প্রমাণ করুন');
-      if (!ok) return;
-    }
+    // AUD-021: Require biometric verification BOTH to enable AND to disable Biometric Lock
+    final ok = await BiometricService.authenticate(
+      reason: val ? 'Biometric lock চালু করতে প্রমাণ করুন' : 'Biometric lock বন্ধ করতে প্রমাণ করুন',
+    );
+    if (!ok) return;
     await BiometricService.setEnabled(val);
     if (mounted) setState(() => _biometricEnabled = val);
   }
@@ -84,17 +87,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     final allTrx = [...agentState.transactionHistory, ...agentState.offlineQueue];
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF151C2C) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF232E45) : const Color(0xFFE5E7EB);
+    final cardColor = isDark ? AppTheme.darkCard : Colors.white;
+    final borderColor = isDark ? AppTheme.darkBorder : AppTheme.lightBorder;
     final mutedColor = isDark ? Colors.grey.shade400 : Colors.grey.shade600;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isBn ? 'সেটিংস' : 'Settings', style: const TextStyle(fontWeight: FontWeight.w700)),
-        centerTitle: false,
+        titleSpacing: 18,
+        title: const BrandWordmark(),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           // ── 1. Permissions & Background ──────────────────────────────────
           _GroupTitle(isBn ? 'পারমিশন ও ব্যাকগ্রাউন্ড' : 'Permissions & Sync'),
@@ -104,7 +107,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             children: [
               _ActionRow(
                 icon: Icons.sms_outlined,
-                iconColor: _smsPermissionGranted ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                iconColor: _smsPermissionGranted ? const Color(0xFF12B76A) : const Color(0xFFF04438),
                 title: isBn ? 'SMS অ্যাক্সেস' : 'SMS Access',
                 trailing: _StatusPill(
                   active: _smsPermissionGranted,
@@ -124,7 +127,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
               _ThinDivider(borderColor),
               _ActionRow(
                 icon: Icons.notifications_active_outlined,
-                iconColor: _notifListenerEnabled ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+                iconColor: _notifListenerEnabled ? const Color(0xFF12B76A) : const Color(0xFFF79009),
                 title: isBn ? 'অ্যাপ নোটিফিকেশন অ্যাক্সেস' : 'App Notification Access',
                 trailing: _StatusPill(
                   active: _notifListenerEnabled,
@@ -138,7 +141,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
               _ThinDivider(borderColor),
               _ActionRow(
                 icon: Icons.battery_charging_full_rounded,
-                iconColor: const Color(0xFF6366F1),
+                iconColor: const Color(0xFF1D6FF2),
                 title: isBn ? '২৪/৭ ব্যাটারি অপটিমাইজেশন' : '24/7 Battery Optimization',
                 trailing: Icon(Icons.chevron_right_rounded, size: 20, color: mutedColor),
                 onTap: () async {
@@ -188,7 +191,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                 child: ExpansionTile(
                   tilePadding: const EdgeInsets.symmetric(horizontal: 14),
                   childrenPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.account_balance_outlined, size: 20, color: Color(0xFF6366F1)),
+                  leading: const Icon(Icons.account_balance_outlined, size: 20, color: Color(0xFF1D6FF2)),
                   title: Text(
                     isBn ? 'ব্যাংকসমূহ (DBBL, BRAC, IBBL, City)' : 'Banks (DBBL, BRAC, IBBL, City)',
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -239,7 +242,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 child: Row(
                   children: [
-                    const Icon(Icons.translate_rounded, size: 20, color: Color(0xFF6366F1)),
+                    const Icon(Icons.translate_rounded, size: 20, color: Color(0xFF1D6FF2)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(isBn ? 'ভাষা' : 'Language', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -268,7 +271,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 child: Row(
                   children: [
-                    const Icon(Icons.dark_mode_outlined, size: 20, color: Color(0xFF6366F1)),
+                    const Icon(Icons.dark_mode_outlined, size: 20, color: Color(0xFF1D6FF2)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(isBn ? 'থিম' : 'Theme', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -295,7 +298,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 child: Row(
                   children: [
-                    const Icon(Icons.volume_up_outlined, size: 20, color: Color(0xFF10B981)),
+                    const Icon(Icons.volume_up_outlined, size: 20, color: Color(0xFF12B76A)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(isBn ? 'ভয়েস সাউন্ডবক্স' : 'Voice Soundbox', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -303,12 +306,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                     IconButton(
                       tooltip: isBn ? 'টেস্ট ভয়েস' : 'Test Voice',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.play_circle_outline_rounded, size: 20, color: Color(0xFF6366F1)),
+                      icon: const Icon(Icons.play_circle_outline_rounded, size: 20, color: Color(0xFF1D6FF2)),
                       onPressed: () => _soundbox.testAnnouncement(),
                     ),
                     Switch.adaptive(
                       value: _soundboxEnabled,
-                      activeColor: const Color(0xFF10B981),
+                      activeColor: const Color(0xFF12B76A),
                       onChanged: (val) async {
                         await _soundbox.setEnabled(val);
                         setState(() => _soundboxEnabled = val);
@@ -323,14 +326,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   child: Row(
                     children: [
-                      const Icon(Icons.fingerprint_rounded, size: 20, color: Color(0xFF6366F1)),
+                      const Icon(Icons.fingerprint_rounded, size: 20, color: Color(0xFF1D6FF2)),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(isBn ? 'বায়োমেট্রিক লক' : 'Biometric Lock', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                       ),
                       Switch.adaptive(
                         value: _biometricEnabled,
-                        activeColor: const Color(0xFF6366F1),
+                        activeColor: const Color(0xFF1D6FF2),
                         onChanged: _toggleBiometric,
                       ),
                     ],
@@ -349,7 +352,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             children: [
               _ActionRow(
                 icon: Icons.file_download_outlined,
-                iconColor: const Color(0xFF6366F1),
+                iconColor: const Color(0xFF1D6FF2),
                 title: isBn ? 'CSV এক্সপোর্ট' : 'Export CSV',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -366,7 +369,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.memory_rounded, size: 20, color: Color(0xFF10B981)),
+                    const Icon(Icons.memory_rounded, size: 20, color: Color(0xFF12B76A)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -403,10 +406,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF6366F1).withValues(alpha: 0.14),
+                        color: const Color(0xFF1D6FF2).withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.bolt_rounded, color: Color(0xFF6366F1), size: 22),
+                      child: const Icon(Icons.bolt_rounded, color: Color(0xFF1D6FF2), size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -414,7 +417,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('EasyPay Agent', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                          Text('v${AppConfig.appVersion} • easypaybd.com', style: TextStyle(fontSize: 12, color: mutedColor)),
+                          Text('v${AppConfig.appVersion} • easypay-bd.vercel.app', style: TextStyle(fontSize: 12, color: mutedColor)),
                         ],
                       ),
                     ),
@@ -480,7 +483,7 @@ class _SettingsGroupCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
@@ -601,8 +604,8 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = active ? const Color(0xFF10B981).withValues(alpha: 0.15) : const Color(0xFFEF4444).withValues(alpha: 0.15);
-    final fg = active ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+    final bg = active ? const Color(0xFF12B76A).withValues(alpha: 0.15) : const Color(0xFFF04438).withValues(alpha: 0.15);
+    final fg = active ? const Color(0xFF12B76A) : const Color(0xFFF04438);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),

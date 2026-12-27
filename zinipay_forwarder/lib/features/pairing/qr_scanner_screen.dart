@@ -58,7 +58,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
           IconButton(
             icon: Icon(
               _torchOn ? Icons.flashlight_on : Icons.flashlight_off,
-              color: _torchOn ? const Color(0xFF6366F1) : Colors.white54,
+              color: _torchOn ? const Color(0xFF1D6FF2) : Colors.white54,
             ),
             onPressed: () {
               _controller.toggleTorch();
@@ -120,7 +120,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
+                      color: const Color(0xFF12B76A),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: const Row(
@@ -170,7 +170,7 @@ class _CornerBracketPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF6366F1)
+      ..color = const Color(0xFF1D6FF2)
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;

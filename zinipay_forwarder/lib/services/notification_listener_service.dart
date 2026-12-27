@@ -1,22 +1,19 @@
 import '../core/storage/local_vault.dart';
+import '../features/sms/services/mfs_sms_parser.dart';
 import 'telephony_channel_service.dart';
-import 'soundbox_service.dart';
 import 'offline_queue_service.dart';
 
 typedef NotificationCallback = void Function(Map<String, dynamic> data);
 
 class NotificationListenerService {
   final TelephonyChannelService _channelService;
-  final SoundboxService _soundboxService;
   final OfflineQueueService _queueService;
 
   NotificationListenerService({
     TelephonyChannelService? channelService,
-    SoundboxService? soundboxService,
     OfflineQueueService? queueService,
     LocalVault? vault,
   })  : _channelService = channelService ?? TelephonyChannelService(),
-        _soundboxService = soundboxService ?? SoundboxService(),
         _queueService = queueService ??
             (vault != null
                 ? OfflineQueueService(vault: vault)
@@ -38,8 +35,14 @@ class NotificationListenerService {
       final body = data['body']?.toString() ?? '';
       final title = data['title']?.toString() ?? '';
 
-      // Ingest into offline queue
+      // AUD-021 & RT2-03: Parse strictly through MfsSmsParser to drop OTPs/debits/promos before enqueuing;
+      // never announce Soundbox prior to authoritative backend HTTP 201 confirmation.
       final fullText = '$title: $body';
+      final parsed = MfsSmsParser.parse(provider, fullText);
+      if (!parsed.success || parsed.amount == null || parsed.trxId == null) {
+        return;
+      }
+
       await _queueService.enqueueSms(
         rawSms: fullText,
         sender: provider,
@@ -47,16 +50,6 @@ class NotificationListenerService {
         carrier: 'AppNotification',
         source: 'APP_NOTIFICATION',
       );
-
-      // Attempt soundbox announcement if amount is detectable
-      final amountMatch = RegExp(r'(?:Tk|BDT|টাকা)\s*([\d,]+(?:\.\d{2})?)', caseSensitive: false).firstMatch(fullText);
-      if (amountMatch != null) {
-        final amtStr = amountMatch.group(1)?.replaceAll(',', '') ?? '0';
-        final amount = double.tryParse(amtStr) ?? 0.0;
-        if (amount > 0) {
-          await _soundboxService.announcePayment(provider: provider, amount: amount);
-        }
-      }
     });
   }
 

@@ -160,23 +160,26 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                             return@setMethodCallHandler
                         }
 
-                        // RT-06: Verify SHA-256 digest when provided by update manifest
-                        if (!expectedSha256.isNullOrEmpty()) {
-                            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                            file.inputStream().use { fis ->
-                                val buf = ByteArray(8192)
-                                var read = fis.read(buf)
-                                while (read != -1) {
-                                    digest.update(buf, 0, read)
-                                    read = fis.read(buf)
-                                }
+                        // AUD-012: Fail CLOSED unless a valid 64-hex SHA-256 digest is supplied and matches the APK
+                        if (expectedSha256.isNullOrEmpty() || !Regex("^[0-9a-f]{64}$").matches(expectedSha256)) {
+                            file.delete()
+                            result.error("SECURITY_ERROR", "Blocked APK install: valid SHA-256 checksum is required", null)
+                            return@setMethodCallHandler
+                        }
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        file.inputStream().use { fis ->
+                            val buf = ByteArray(8192)
+                            var read = fis.read(buf)
+                            while (read != -1) {
+                                digest.update(buf, 0, read)
+                                read = fis.read(buf)
                             }
-                            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-                            if (actualSha256 != expectedSha256) {
-                                file.delete()
-                                result.error("CHECKSUM_MISMATCH", "Blocked APK install: SHA-256 integrity check failed", null)
-                                return@setMethodCallHandler
-                            }
+                        }
+                        val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                        if (actualSha256 != expectedSha256) {
+                            file.delete()
+                            result.error("CHECKSUM_MISMATCH", "Blocked APK install: SHA-256 integrity check failed", null)
+                            return@setMethodCallHandler
                         }
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

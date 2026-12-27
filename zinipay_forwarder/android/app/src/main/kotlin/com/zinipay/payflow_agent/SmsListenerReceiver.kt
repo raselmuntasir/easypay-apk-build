@@ -32,6 +32,21 @@ class SmsListenerReceiver : BroadcastReceiver() {
 
         private val ALLOWED_BACKEND_HOSTS = setOf("easypay-bd.vercel.app")
 
+        // AUD-021: Reject OTPs, PIN alerts, and outgoing debits BEFORE transmitting any SMS/notification off-device
+        private val REF_STRIP_REGEX = Regex("\\bRef(?:erence)?\\s*[:.-]?\\s*.*?(?=\\b(?:Fee|Comm|Commission|Balance|Bal|TrxID|TxnID|TxnId|Counter|at\\s+\\d{2}/\\d{2})\\b|$)", RegexOption.IGNORE_CASE)
+        private val OTP_OR_DEBIT_REGEX = Regex(
+            "\\b(?:otp|verification\\s+code|one[-\\s]?time\\s+password|secret\\s+code|security\\s+code|do\\s+not\\s+share|login\\s+code|reset\\s+pin|pin\\s+reset|cash\\s+out|send\\s+money\\s+tk|paid\\s+tk|payment\\s+of\\s+tk|mobile\\s+recharge|bill\\s+pay|debited|withdrawn)\\b",
+            RegexOption.IGNORE_CASE
+        )
+        private val CREDIT_SIGNAL_REGEX = Regex(
+            "\\b(?:received|credited|cash\\s+in\\s+received|money\\s+received|payment\\s+received|add\\s+money|transferred\\s+to\\s+your)\\b",
+            RegexOption.IGNORE_CASE
+        )
+        private val TRX_ID_SIGNAL_REGEX = Regex(
+            "\\b(?:TrxID|TxnID|TxnId|TxnRef|RefNo)\\s*[:#\\-]?\\s*[A-Za-z0-9]{6,24}\\b",
+            RegexOption.IGNORE_CASE
+        )
+
         fun isOfficialMfsSender(sender: String): Boolean {
             val clean = sender.trim().replace(Regex("[\\s-]"), "")
             if (clean.isEmpty() || Regex("^\\+?\\d{7,}$").matches(clean)) {
@@ -39,6 +54,13 @@ class SmsListenerReceiver : BroadcastReceiver() {
             }
             val normalized = sender.trim().uppercase().replace(Regex("[\\s\\-_]"), "")
             return OFFICIAL_SENDERS.contains(normalized)
+        }
+
+        fun isIncomingCreditMessage(rawBody: String): Boolean {
+            if (rawBody.isBlank() || rawBody.length > 2000) return false
+            val withoutRef = REF_STRIP_REGEX.replace(rawBody, " ")
+            if (OTP_OR_DEBIT_REGEX.containsMatchIn(withoutRef)) return false
+            return CREDIT_SIGNAL_REGEX.containsMatchIn(withoutRef) && TRX_ID_SIGNAL_REGEX.containsMatchIn(withoutRef)
         }
     }
 
@@ -61,11 +83,9 @@ class SmsListenerReceiver : BroadcastReceiver() {
             for ((sender, bodyBuilder) in groupedBodies) {
                 val body = bodyBuilder.toString()
 
-                // RT-16: Never log raw SMS/OTP bodies to Android logcat
-                Log.d(TAG, "Incoming SMS (Slot $simSlot, Carrier $carrier) from $sender [body redacted]")
-
-                // RT-01: Strictly filter by exact official MFS/Bank sender ID allowlist (never by body keywords)
-                if (isOfficialMfsSender(sender)) {
+                // RT-01 & AUD-021: Strictly filter by official MFS/Bank sender ID AND incoming credit check before logging or forwarding
+                if (isOfficialMfsSender(sender) && isIncomingCreditMessage(body)) {
+                    Log.d(TAG, "Incoming MFS credit SMS (Slot $simSlot, Carrier $carrier) from $sender [body redacted]")
                     val smsData = mapOf(
                         "sender" to sender,
                         "body" to body,
@@ -143,7 +163,6 @@ class SmsListenerReceiver : BroadcastReceiver() {
                 conn.doOutput = true
 
                 val payload = JSONObject().apply {
-                    put("device_id", token)
                     put("sms", body)
                     put("sender", sender)
                     put("sim_slot", simSlot)

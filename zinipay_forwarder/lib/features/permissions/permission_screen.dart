@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/ui_kit.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/telephony_channel_service.dart';
 import '../dashboard/presentation/agent_shell.dart';
@@ -71,12 +72,12 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> with Widget
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(loc.tr('required_permissions')),
-        centerTitle: true,
+        titleSpacing: 18,
+        title: const BrandWordmark(),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -95,18 +96,18 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> with Widget
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: _readyToContinue
-                      ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                      : const Color(0xFFEF4444).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                      ? const Color(0xFF12B76A).withValues(alpha: 0.12)
+                      : const Color(0xFFF04438).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                    color: _readyToContinue ? const Color(0xFF12B76A) : const Color(0xFFF04438),
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       _readyToContinue ? Icons.check_circle : Icons.warning,
-                      color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                      color: _readyToContinue ? const Color(0xFF12B76A) : const Color(0xFFF04438),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -119,7 +120,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> with Widget
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                              color: _readyToContinue ? const Color(0xFF12B76A) : const Color(0xFFF04438),
                             ),
                           ),
                         ],
@@ -166,10 +167,10 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> with Widget
 
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _readyToContinue ? const Color(0xFF10B981) : const Color(0xFF6366F1),
+                  backgroundColor: _readyToContinue ? const Color(0xFF12B76A) : const Color(0xFF1D6FF2),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                 ),
                 onPressed: () {
                   Navigator.of(context).pushReplacement(
@@ -211,7 +212,7 @@ class _PermissionRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white12),
       ),
       child: Row(
@@ -228,14 +229,14 @@ class _PermissionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: isGranted
-                    ? const Color(0xFF10B981).withValues(alpha: 0.15)
+                    ? const Color(0xFF12B76A).withValues(alpha: 0.15)
                     : Colors.amber.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
                 isGranted ? grantedLabel : neededLabel,
                 style: TextStyle(
-                  color: isGranted ? const Color(0xFF10B981) : Colors.amber,
+                  color: isGranted ? const Color(0xFF12B76A) : Colors.amber,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                 ),

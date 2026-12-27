@@ -40,8 +40,19 @@ object SecureTokenBridge {
     }
 
     fun clearCredentials(context: Context) {
-        val prefs = getEncryptedPrefs(context) ?: return
-        prefs.edit().clear().apply()
+        val prefs = getEncryptedPrefs(context)
+        if (prefs != null) {
+            prefs.edit().clear().apply()
+        } else {
+            // AUD-021: Fallback wipe if Android Keystore is unavailable so stale encrypted prefs never linger
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                    context.applicationContext.deleteSharedPreferences(PREFS_NAME)
+                } else {
+                    context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     fun getDeviceToken(context: Context): String? {

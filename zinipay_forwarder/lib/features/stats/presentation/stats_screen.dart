@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../dashboard/providers/agent_provider.dart';
 import '../../sms/models/sms_transaction.dart';
+import '../../../core/theme/ui_kit.dart';
 import '../../sms/services/mfs_sms_parser.dart';
 
 class StatsScreen extends ConsumerWidget {
@@ -23,7 +24,10 @@ class StatsScreen extends ConsumerWidget {
     final totalAmount    = all.fold(0.0, (s, t) => s + t.amount);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('পরিসংখ্যান')),
+      appBar: AppBar(
+        titleSpacing: 18,
+        title: const BrandWordmark(),
+      ),
       body: all.isEmpty
           ? const Center(
               child: Column(
@@ -38,16 +42,16 @@ class StatsScreen extends ConsumerWidget {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // ── Summary KPI row ───────────────────────────────────────
                   Row(
                     children: [
-                      _KpiCard(label: 'মোট লেনদেন', value: '${all.length}টি', icon: Icons.receipt_long, color: const Color(0xFF6366F1)),
+                      _KpiCard(label: 'মোট লেনদেন', value: '${all.length}টি', icon: Icons.receipt_long, color: const Color(0xFF1D6FF2)),
                       const SizedBox(width: 12),
-                      _KpiCard(label: 'মোট পরিমাণ', value: '৳${currency.format(totalAmount)}', icon: Icons.account_balance_wallet, color: const Color(0xFF10B981)),
+                      _KpiCard(label: 'মোট পরিমাণ', value: '৳${currency.format(totalAmount)}', icon: Icons.account_balance_wallet, color: const Color(0xFF12B76A)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -57,28 +61,28 @@ class StatsScreen extends ConsumerWidget {
                         label: 'সফল',
                         value: '${all.where((t) => t.status == SmsStatus.forwarded).length}টি',
                         icon: Icons.check_circle,
-                        color: const Color(0xFF10B981),
+                        color: const Color(0xFF12B76A),
                       ),
                       const SizedBox(width: 12),
                       _KpiCard(
                         label: 'প্রত্যাখ্যাত',
                         value: '${all.where((t) => t.status == SmsStatus.rejected || t.status == SmsStatus.failed).length}টি',
                         icon: Icons.cancel,
-                        color: const Color(0xFFEF4444),
+                        color: const Color(0xFFF04438),
                       ),
                     ],
                   ),
                   const SizedBox(height: 20),
 
                   // ── 7-day bar chart ───────────────────────────────────────
-                  const Text('গত ৭ দিনের পেমেন্ট', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  const SectionTitle(title: 'গত ৭ দিনের পেমেন্ট'),
                   const SizedBox(height: 12),
                   Container(
                     height: 220,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: Theme.of(context).dividerColor),
                     ),
                     child: dailyData.every((d) => d.y == 0)
@@ -117,9 +121,9 @@ class StatsScreen extends ConsumerWidget {
                                 barRods: [
                                   BarChartRodData(
                                     toY: e.value.y,
-                                    color: const Color(0xFF6366F1),
+                                    color: const Color(0xFF1D6FF2),
                                     width: 22,
-                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(7)),
                                   ),
                                 ],
                               )).toList(),
@@ -129,7 +133,7 @@ class StatsScreen extends ConsumerWidget {
                   const SizedBox(height: 20),
 
                   // ── Provider breakdown ────────────────────────────────────
-                  const Text('Provider বিভাজন', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  const SectionTitle(title: 'Gateway বিভাজন'),
                   const SizedBox(height: 12),
                   ...providerTotals.entries.map((e) {
                     final pct = totalAmount > 0 ? (e.value / totalAmount * 100) : 0.0;
@@ -216,7 +220,7 @@ class _KpiCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Row(

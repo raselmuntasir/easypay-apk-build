@@ -215,8 +215,15 @@ class LocalVault {
     final trimmed = items.length > 200 ? items.sublist(0, 200) : items;
     final sanitized = trimmed.map((item) {
       final copy = Map<String, dynamic>.from(item);
+      // AUD-021: Fix raw_sms key typo (SmsTransaction.toJson emits 'raw_sms') & mask sender phone
+      if (copy['raw_sms'] is String) {
+        copy['raw_sms'] = SecurityUtils.sanitizeRawSms(copy['raw_sms'] as String);
+      }
       if (copy['rawSms'] is String) {
         copy['rawSms'] = SecurityUtils.sanitizeRawSms(copy['rawSms'] as String);
+      }
+      if (copy['sender'] is String && (copy['sender'] as String).isNotEmpty) {
+        copy['sender'] = SecurityUtils.maskPhoneNumber(copy['sender'] as String);
       }
       return copy;
     }).toList();
@@ -252,17 +259,23 @@ class LocalVault {
     await _prefs.remove(_keyActivityLogs);
   }
 
-  /// Disconnect device clears encrypted auth credentials & queues while preserving device ID
+  /// Disconnect device completely wipes encrypted credentials, queues, history, logs & stops native service (AUD-021)
   Future<void> disconnectDevice() async {
     _cachedDeviceToken = '';
     _cachedOfflineQueueJson = '';
+    _cachedHistoryJson = '';
     await _secureStorage.delete(key: _keyDeviceToken);
     await _secureStorage.delete(key: _keyOfflineQueue);
+    await _secureStorage.delete(key: _keyHistoryTransactions);
     await _prefs.remove(_keyDeviceToken);
     await _prefs.remove(_keyMerchantId);
     await _prefs.remove(_keyMerchantName);
     await _prefs.remove(_keyOfflineQueue);
+    await _prefs.remove(_keyHistoryTransactions);
+    await _prefs.remove(_keyActivityLogs);
     await _syncNativeBackgroundVault('', backendUrl);
-    await addLog('Device Disconnected', 'Encrypted auth credentials and queue cleared by user');
+    try {
+      await _bgChannel.invokeMethod('stopForegroundService');
+    } catch (_) {}
   }
 }

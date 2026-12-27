@@ -27,7 +27,7 @@ class _SmsActivityScreenState extends ConsumerState<SmsActivityScreen> {
       case 'upay':
         return const Color(0xFF00A3E0);
       default:
-        return const Color(0xFF6366F1);
+        return const Color(0xFF1D6FF2);
     }
   }
 
@@ -36,13 +36,13 @@ class _SmsActivityScreenState extends ConsumerState<SmsActivityScreen> {
       case SmsStatus.forwarded:
       case SmsStatus.matched:
       case SmsStatus.processed:
-        return const Color(0xFF10B981);
+        return const Color(0xFF12B76A);
       case SmsStatus.processing:
       case SmsStatus.retrying:
-        return const Color(0xFFF59E0B);
+        return const Color(0xFFF79009);
       case SmsStatus.failed:
       case SmsStatus.rejected:
-        return const Color(0xFFEF4444);
+        return const Color(0xFFF04438);
       case SmsStatus.received:
         return const Color(0xFF38BDF8);
     }
@@ -87,8 +87,8 @@ class _SmsActivityScreenState extends ConsumerState<SmsActivityScreen> {
                     label: Text(prov),
                     selected: isSelected,
                     onSelected: (_) => setState(() => _selectedProvider = prov),
-                    selectedColor: const Color(0xFF6366F1).withValues(alpha: 0.2),
-                    checkmarkColor: const Color(0xFF6366F1),
+                    selectedColor: const Color(0xFF1D6FF2).withValues(alpha: 0.2),
+                    checkmarkColor: const Color(0xFF1D6FF2),
                   ),
                 );
               }).toList(),

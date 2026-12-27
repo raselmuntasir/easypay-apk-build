@@ -19,12 +19,16 @@ class CsvExportService {
     return '"$escaped"';
   }
 
-  /// Export transaction list to CSV and trigger system share sheet
+  /// Export transaction list to CSV inside scoped exports/ directory (AUD-021) and trigger system share sheet
   static Future<void> exportAndShare(List<SmsTransaction> transactions) async {
     final csv = _buildCsv(transactions);
     final dir = await getTemporaryDirectory();
+    final exportDir = Directory('${dir.path}/exports');
+    if (!await exportDir.exists()) {
+      await exportDir.create(recursive: true);
+    }
     final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-    final file = File('${dir.path}/EasyPay_log_$timestamp.csv');
+    final file = File('${exportDir.path}/EasyPay_log_$timestamp.csv');
     await file.writeAsString(csv, encoding: utf8);
 
     await Share.shareXFiles(

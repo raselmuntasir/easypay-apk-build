@@ -56,7 +56,8 @@ class ApiClient {
     final uri = Uri.parse('$cleanUrl${AppConfig.ingestEndpoint}');
 
     final payload = {
-      'device_id': deviceToken.isNotEmpty ? deviceToken : deviceId,
+      // AUD-021: Authenticate via Authorization: Bearer header only (never echo secret deviceToken in JSON body)
+      if (deviceId.isNotEmpty) 'device_id': deviceId,
       'sms': sms,
       if (sender != null && sender.isNotEmpty) 'sender': sender,
       if (simSlot != null) 'sim_slot': simSlot,
@@ -173,7 +174,7 @@ class ApiClient {
               'Authorization': 'Bearer $deviceToken',
               'X-App-Version': AppConfig.appVersion,
             },
-            body: jsonEncode({'device_token': deviceToken, 'app_version': AppConfig.appVersion}),
+            body: jsonEncode({'app_version': AppConfig.appVersion}),
           )
           .timeout(const Duration(seconds: 8));
 

@@ -2,486 +2,423 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/ui_kit.dart';
 import '../../../services/telephony_channel_service.dart';
+import '../../sms/models/sms_transaction.dart';
+import '../../sms/presentation/sms_detail_dialog.dart';
 import '../providers/agent_provider.dart';
 
-class DashboardScreen extends ConsumerWidget {
+enum _HomeFilter { all, pending, synced, failed }
+
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  _HomeFilter _filter = _HomeFilter.all;
+  String _query = '';
+
+  bool _isPending(SmsTransaction t) =>
+      t.status == SmsStatus.received ||
+      t.status == SmsStatus.processing ||
+      t.status == SmsStatus.retrying;
+
+  bool _isSynced(SmsTransaction t) =>
+      t.status == SmsStatus.processed ||
+      t.status == SmsStatus.matched ||
+      t.status == SmsStatus.forwarded;
+
+  bool _isFailed(SmsTransaction t) =>
+      t.status == SmsStatus.failed || t.status == SmsStatus.rejected;
+
+  String _greeting(bool isBn) {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return isBn ? 'শুভ সকাল,' : 'Good morning,';
+    if (hour < 17) return isBn ? 'শুভ অপরাহ্ণ,' : 'Good afternoon,';
+    if (hour < 20) return isBn ? 'শুভ সন্ধ্যা,' : 'Good evening,';
+    return isBn ? 'শুভ রাত্রি,' : 'Good night,';
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final agentState = ref.watch(agentProvider);
     final notifier = ref.read(agentProvider.notifier);
     final loc = AppLocalizations(agentState.language);
-    final currencyFormat = NumberFormat('#,##0.00');
+    final isBn = agentState.language == 'bn';
+    final money = NumberFormat('#,##0.00');
+    final pending = agentState.offlineQueue.length;
+
+    final allTx = [...agentState.offlineQueue, ...agentState.transactionHistory]
+      ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
+    final pendingTx = allTx.where(_isPending).toList();
+    final syncedTx = allTx.where(_isSynced).toList();
+    final failedTx = allTx.where(_isFailed).toList();
+
+    var visible = switch (_filter) {
+      _HomeFilter.all => allTx,
+      _HomeFilter.pending => pendingTx,
+      _HomeFilter.synced => syncedTx,
+      _HomeFilter.failed => failedTx,
+    };
+    if (_query.isNotEmpty) {
+      final q = _query.toLowerCase();
+      visible = visible
+          .where((t) =>
+              t.trxId.toLowerCase().contains(q) ||
+              t.sender.toLowerCase().contains(q) ||
+              t.provider.toLowerCase().contains(q) ||
+              t.amount.toString().contains(q))
+          .toList();
+    }
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        title: Row(
-          children: [
-            const Icon(Icons.send_to_mobile, color: Color(0xFF6366F1), size: 22),
-            const SizedBox(width: 8),
-            Expanded(child: Text(loc.tr('app_name'))),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: agentState.isOnline
-                    ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                    : const Color(0xFFEF4444).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: agentState.isOnline
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFFEF4444),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 7,
-                    color: agentState.isOnline
-                        ? const Color(0xFF10B981)
-                        : const Color(0xFFEF4444),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    agentState.isOnline
-                        ? loc.tr('status_connected')
-                        : loc.tr('status_disconnected'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: agentState.isOnline
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFFEF4444),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => notifier.syncNow(),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () => notifier.syncNow(),
+          color: AppTheme.primary,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
             children: [
-              // Live SMS Permission Guard Banner (detects Android 13-15 restricted permission lock)
+              const BrandWordmark(),
+              const SizedBox(height: 16),
               _SmsPermissionBanner(
                 language: agentState.language,
                 onResync: () => notifier.resyncRecentSms(minutes: 120),
               ),
-
-              // Paired Merchant Banner
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF6366F1).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: const Color(0xFF6366F1).withValues(alpha: 0.25),
-                  ),
+              // Greeting + sync status card
+              SoftCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.storefront_rounded,
+                              color: Colors.white, size: 23),
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _greeting(isBn),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: context.mutedColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                agentState.merchantName.isNotEmpty
+                                    ? agentState.merchantName
+                                    : 'EasyPay Merchant',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.3,
+                                  color: context.textColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed:
+                              agentState.isSyncing ? null : notifier.syncNow,
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                          ),
+                          icon: agentState.isSyncing
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.sync_rounded, size: 17),
+                          label: Text(isBn ? 'সিঙ্ক' : 'Sync'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: agentState.isOnline
+                                ? AppTheme.successColor
+                                : AppTheme.errorColor,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            agentState.isOnline
+                                ? (isBn
+                                    ? 'ওয়েবসাইট সংযুক্ত'
+                                    : 'Website connected')
+                                : (isBn
+                                    ? 'ওয়েবসাইট সংযোগ বিচ্ছিন্ন'
+                                    : 'Website disconnected'),
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: context.textColor,
+                            ),
+                          ),
+                        ),
+                        if (agentState.latencyMs != null)
+                          StatusPill(
+                            label: '${agentState.latencyMs}ms',
+                            color: AppTheme.infoColor,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 18),
+                      child: Text(
+                        '${loc.tr('last_synced')}: '
+                        '${DateFormat('d MMM, h:mm a').format(agentState.lastSyncedAt)}',
+                        style: TextStyle(
+                            fontSize: 12.5, color: context.mutedColor),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 14),
+              // Needs review + today received
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SoftCard(
+                      borderColor: pending > 0
+                          ? AppTheme.warningColor
+                          : context.borderColor,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isBn ? 'যাচাই বাকি' : 'Needs review',
+                            style: TextStyle(
+                                fontSize: 13, color: context.mutedColor),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Text(
+                                '$pending',
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w900,
+                                  color: pending > 0
+                                      ? AppTheme.warningColor
+                                      : context.textColor,
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              if (pending > 0)
+                                StatusPill(
+                                  label: isBn ? 'ব্যবস্থা নিন' : 'Action needed',
+                                  color: AppTheme.warningColor,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SoftCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isBn ? 'আজ পেয়েছেন' : 'Today received',
+                            style: TextStyle(
+                                fontSize: 13, color: context.mutedColor),
+                          ),
+                          const SizedBox(height: 10),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${money.format(agentState.todayVolume)} BDT',
+                              style: TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.4,
+                                color: context.textColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Background service strip
+              SoftCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF6366F1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.storefront, color: Colors.white, size: 16),
+                    Icon(
+                      agentState.isServiceRunning
+                          ? Icons.shield_rounded
+                          : Icons.shield_outlined,
+                      color: agentState.isServiceRunning
+                          ? AppTheme.successColor
+                          : AppTheme.errorColor,
+                      size: 22,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            agentState.merchantName.isNotEmpty
-                                ? agentState.merchantName
-                                : 'EasyPay Merchant Store',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF6366F1),
-                            ),
-                          ),
-                          Text(
-                            'ID: ${agentState.merchantId.isNotEmpty ? agentState.merchantId : "01711000000260923"}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade500,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'PAIRED',
-                        style: TextStyle(
-                          color: Color(0xFF10B981),
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Main Device Status Card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Device Status'.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            agentState.isOnline ? loc.tr('status_online') : loc.tr('status_offline'),
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: agentState.isOnline
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFEF4444),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${loc.tr('last_synced')}: ${loc.tr('just_now')}',
-                            style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            loc.tr('backend'),
-                            style: const TextStyle(color: Colors.grey, fontSize: 11),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.cloud_done,
-                                size: 16,
-                                color: agentState.isOnline
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFFEF4444),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                agentState.isOnline ? loc.tr('status_connected') : loc.tr('status_offline'),
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                            ],
-                          ),
-                          if (agentState.latencyMs != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '${agentState.latencyMs}ms',
-                              style: const TextStyle(
-                                color: Color(0xFF38BDF8),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Device Identity & Telemetry Strip (Matches Web Dashboard)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white12
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.phone_android, size: 16, color: Color(0xFF6366F1)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            agentState.deviceName.isNotEmpty
-                                ? agentState.deviceName
-                                : 'EasyPay Telephony Agent',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF6366F1).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            agentState.androidVersion.isNotEmpty
-                                ? agentState.androidVersion
-                                : 'Android OS',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF6366F1),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Device ID: ${agentState.deviceId}',
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade500,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Today's Payment Volume Banner
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF6366F1), Color(0xFF4F46E5)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.3),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      loc.tr('today_payment_volume'),
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '৳ ${currencyFormat.format(agentState.todayVolume)}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 4 KPI Cards
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      title: loc.tr('sms_received'),
-                      value: '${agentState.totalReceived}',
-                      icon: Icons.sms,
-                      color: const Color(0xFF38BDF8),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      title: loc.tr('processed'),
-                      value: '${agentState.totalProcessed}',
-                      icon: Icons.done_all,
-                      color: const Color(0xFF10B981),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      title: loc.tr('matched_payments'),
-                      value: '${agentState.totalMatched}',
-                      icon: Icons.verified,
-                      color: const Color(0xFF818CF8),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      title: loc.tr('rejected'),
-                      value: '${agentState.rejectedCount}',
-                      icon: Icons.block,
-                      color: const Color(0xFFEF4444),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Offline Queue Card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14.0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              loc.tr('pending_uploads'),
-                              style: const TextStyle(fontSize: 13, color: Colors.grey),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${agentState.offlineQueue.length} ${loc.tr('waiting_to_sync')}',
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 2,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: agentState.offlineQueue.isNotEmpty
-                                    ? const Color(0xFFF59E0B)
-                                    : const Color(0xFF10B981),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF6366F1),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        onPressed: agentState.isSyncing ? null : () => notifier.syncNow(),
-                        icon: agentState.isSyncing
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.sync, size: 16),
-                        label: Text(loc.tr('sync_now'), style: const TextStyle(fontSize: 13)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Background Service Card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
                             loc.tr('background_service'),
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: context.textColor,
+                            ),
                           ),
-                          const SizedBox(height: 4),
                           Text(
                             agentState.isServiceRunning
-                                ? '● ${loc.tr('service_running')}'
-                                : '○ ${loc.tr('service_stopped')}',
+                                ? loc.tr('service_running')
+                                : loc.tr('service_stopped'),
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: agentState.isServiceRunning
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFEF4444),
-                            ),
+                                fontSize: 12.5, color: context.mutedColor),
                           ),
                         ],
                       ),
-                      OutlinedButton(
-                        onPressed: () {
-                          notifier.setBackgroundServiceRunning(!agentState.isServiceRunning);
-                        },
-                        child: Text(
-                          agentState.isServiceRunning
-                              ? loc.tr('stop_service')
-                              : loc.tr('start_service'),
+                    ),
+                    Switch(
+                      value: agentState.isServiceRunning,
+                      onChanged: (v) =>
+                          notifier.setBackgroundServiceRunning(v),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              SectionTitle(title: isBn ? 'SMS বার্তা' : 'SMS messages'),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (v) => setState(() => _query = v.trim()),
+                decoration: InputDecoration(
+                  hintText: isBn
+                      ? 'TrxID, প্রেরক বা পরিমাণ খুঁজুন...'
+                      : 'Search TrxID, sender, or amount...',
+                  prefixIcon:
+                      Icon(Icons.search_rounded, color: context.mutedColor),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    FilterChipPill(
+                      label: isBn ? 'সব' : 'All',
+                      count: allTx.length,
+                      selected: _filter == _HomeFilter.all,
+                      onTap: () =>
+                          setState(() => _filter = _HomeFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChipPill(
+                      label: isBn ? 'পেন্ডিং' : 'Pending',
+                      count: pendingTx.length,
+                      countColor: AppTheme.warningColor,
+                      selected: _filter == _HomeFilter.pending,
+                      onTap: () =>
+                          setState(() => _filter = _HomeFilter.pending),
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChipPill(
+                      label: isBn ? 'সিঙ্ক হয়েছে' : 'Synced',
+                      count: syncedTx.length,
+                      countColor: AppTheme.successColor,
+                      selected: _filter == _HomeFilter.synced,
+                      onTap: () =>
+                          setState(() => _filter = _HomeFilter.synced),
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChipPill(
+                      label: isBn ? 'ব্যর্থ' : 'Failed',
+                      count: failedTx.length,
+                      countColor: AppTheme.errorColor,
+                      selected: _filter == _HomeFilter.failed,
+                      onTap: () =>
+                          setState(() => _filter = _HomeFilter.failed),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (visible.isEmpty)
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(vertical: 36),
+                  child: Column(
+                    children: [
+                      Icon(Icons.inbox_outlined,
+                          size: 40, color: context.mutedColor),
+                      const SizedBox(height: 12),
+                      Text(
+                        isBn
+                            ? 'এখনো কোনো পেমেন্ট SMS আসেনি'
+                            : 'No payment SMS yet',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
                         ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        isBn
+                            ? 'পেমেন্ট এলে এখানে সঙ্গে সঙ্গে দেখা যাবে'
+                            : 'Payments will appear here as they arrive',
+                        style: TextStyle(
+                            fontSize: 12.5, color: context.mutedColor),
                       ),
                     ],
                   ),
-                ),
-              ),
+                )
+              else
+                for (final tx in visible.take(30)) ...[
+                  _PaymentCard(tx: tx, isBn: isBn),
+                  const SizedBox(height: 10),
+                ],
             ],
           ),
         ),
@@ -490,53 +427,102 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final Color color;
+class _PaymentCard extends StatelessWidget {
+  final SmsTransaction tx;
+  final bool isBn;
+  const _PaymentCard({required this.tx, required this.isBn});
 
-  const _MetricCard({
-    required this.title,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
+  (String, Color) get _status {
+    switch (tx.status) {
+      case SmsStatus.matched:
+      case SmsStatus.processed:
+      case SmsStatus.forwarded:
+        return (isBn ? 'সিঙ্ক হয়েছে' : 'Synced', AppTheme.successColor);
+      case SmsStatus.failed:
+      case SmsStatus.rejected:
+        return (isBn ? 'ব্যর্থ' : 'Failed', AppTheme.errorColor);
+      case SmsStatus.retrying:
+        return (isBn ? 'আবার চেষ্টা' : 'Retrying', AppTheme.warningColor);
+      default:
+        return (isBn ? 'পেন্ডিং' : 'Pending', AppTheme.warningColor);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final money = NumberFormat('#,##0.00');
+    final (label, color) = _status;
+    return SoftCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? Colors.white10
-                : const Color(0xFFE2E8F0)),
+      onTap: () => showDialog(
+        context: context,
+        builder: (_) => SmsDetailDialog(transaction: tx),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                  style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600),
+          GatewayAvatar(provider: tx.provider),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tx.provider,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: context.textColor,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '৳ ${money.format(tx.amount)}',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                        color: context.textColor,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              Icon(icon, size: 18, color: color),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'TrxID · ${tx.trxId}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12.5, color: context.mutedColor),
+                      ),
+                    ),
+                    StatusPill(label: label, color: color),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${tx.simSlot != null ? 'SIM ${tx.simSlot! + 1} · ' : ''}'
+                  '${DateFormat('d MMM, h:mm a').format(tx.receivedAt)}',
+                  style:
+                      TextStyle(fontSize: 12.5, color: context.mutedColor),
+                ),
+                if (tx.rawSms.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    tx.rawSms,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        TextStyle(fontSize: 12.5, color: context.mutedColor),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
@@ -557,7 +543,8 @@ class _SmsPermissionBanner extends StatefulWidget {
   State<_SmsPermissionBanner> createState() => _SmsPermissionBannerState();
 }
 
-class _SmsPermissionBannerState extends State<_SmsPermissionBanner> with WidgetsBindingObserver {
+class _SmsPermissionBannerState extends State<_SmsPermissionBanner>
+    with WidgetsBindingObserver {
   final TelephonyChannelService _telephony = TelephonyChannelService();
   bool _smsGranted = true;
   bool _checked = false;
@@ -577,9 +564,7 @@ class _SmsPermissionBannerState extends State<_SmsPermissionBanner> with Widgets
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkPermission();
-    }
+    if (state == AppLifecycleState.resumed) _checkPermission();
   }
 
   Future<void> _checkPermission() async {
@@ -596,71 +581,65 @@ class _SmsPermissionBannerState extends State<_SmsPermissionBanner> with Widgets
     if (!_checked || _smsGranted) return const SizedBox.shrink();
     final isBn = widget.language == 'bn';
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isBn ? 'SMS পারমিশন বন্ধ আছে!' : 'SMS Permission Required!',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                    color: Color(0xFFEF4444),
+      margin: const EdgeInsets.only(bottom: 14),
+      child: SoftCard(
+        borderColor: AppTheme.errorColor.withValues(alpha: 0.5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded,
+                    color: AppTheme.errorColor, size: 21),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    isBn ? 'SMS পারমিশন বন্ধ আছে' : 'SMS permission required',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                      color: AppTheme.errorColor,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isBn
-                ? 'Android 13-15 ফোনে App Info খুলে উপরের ডান কোণার ⋮ মেনু → "Allow restricted settings" অন করুন, তারপর Permissions → SMS → Allow দিন।'
-                : 'On Android 13-15, open App Settings → tap top-right ⋮ menu → "Allow restricted settings", then enable Permissions → SMS → Allow.',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade300, height: 1.4),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEF4444),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              isBn
+                  ? 'Android 13-15 ফোনে App Info খুলে উপরের ডান কোণার মেনু থেকে Allow restricted settings অন করুন, তারপর Permissions থেকে SMS Allow দিন।'
+                  : 'On Android 13-15, open App Settings, tap the top-right menu, allow restricted settings, then enable Permissions, SMS, Allow.',
+              style: TextStyle(
+                  fontSize: 12.5, color: context.mutedColor, height: 1.45),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.errorColor,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                  ),
+                  onPressed: () async {
+                    await _telephony.requestSmsPermissions();
+                    await Future.delayed(const Duration(milliseconds: 500));
+                    await _checkPermission();
+                  },
+                  icon: const Icon(Icons.sms_rounded, size: 16),
+                  label: Text(isBn ? 'SMS পারমিশন দিন' : 'Allow SMS'),
                 ),
-                onPressed: () async {
-                  await _telephony.requestSmsPermissions();
-                  await Future.delayed(const Duration(milliseconds: 500));
-                  await _checkPermission();
-                },
-                icon: const Icon(Icons.sms, size: 15),
-                label: Text(isBn ? 'SMS পারমিশন দিন' : 'Allow SMS', style: const TextStyle(fontSize: 12)),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFF59E0B),
-                  side: const BorderSide(color: Color(0xFFF59E0B)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _telephony.openAppSettings(),
+                  icon: const Icon(Icons.settings_rounded, size: 16),
+                  label: Text(isBn ? 'App Settings' : 'Open App Settings'),
                 ),
-                onPressed: () => _telephony.openAppSettings(),
-                icon: const Icon(Icons.settings, size: 15),
-                label: Text(isBn ? 'App Settings খুলুন' : 'Open App Settings', style: const TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

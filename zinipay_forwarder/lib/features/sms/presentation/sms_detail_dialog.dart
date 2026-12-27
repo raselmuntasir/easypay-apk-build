@@ -19,7 +19,7 @@ class SmsDetailDialog extends StatelessWidget {
       case 'upay':
         return const Color(0xFF00A3E0);
       default:
-        return const Color(0xFF6366F1);
+        return const Color(0xFF1D6FF2);
     }
   }
 

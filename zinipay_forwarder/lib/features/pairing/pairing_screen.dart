@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/ui_kit.dart';
 import '../../core/config/app_config.dart';
 import '../../core/localization/app_localizations.dart';
 import '../dashboard/presentation/agent_shell.dart';
@@ -18,6 +19,7 @@ class PairingScreen extends ConsumerStatefulWidget {
 class _PairingScreenState extends ConsumerState<PairingScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isManual = true;
+  bool _obscureToken = true;
 
   late final TextEditingController _merchantIdCtrl;
   late final TextEditingController _businessNameCtrl;
@@ -75,7 +77,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('⚠️ অননুমোদিত সার্ভার URL ব্লক করা হয়েছে! শুধুমাত্র অফিশিয়াল EasyPay QR স্ক্যান করুন।'),
-              backgroundColor: Color(0xFFEF4444),
+              backgroundColor: Color(0xFFF04438),
               duration: Duration(seconds: 4),
             ),
           );
@@ -125,7 +127,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('✅ QR স্ক্যান সফল! তথ্য যাচাই করে কানেক্ট করুন।'),
-            backgroundColor: Color(0xFF10B981),
+            backgroundColor: Color(0xFF12B76A),
             duration: Duration(seconds: 2),
           ),
         );
@@ -138,7 +140,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('✅ Token স্ক্যান হয়েছে! বাকি তথ্য পূরণ করুন।'),
-        backgroundColor: Color(0xFF6366F1),
+        backgroundColor: Color(0xFF1D6FF2),
         duration: Duration(seconds: 2),
       ),
     );
@@ -151,7 +153,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('⚠️ শুধুমাত্র অফিশিয়াল HTTPS EasyPay সার্ভার অনুমোদিত।'),
-            backgroundColor: Color(0xFFEF4444),
+            backgroundColor: Color(0xFFF04438),
           ),
         );
         return;
@@ -173,7 +175,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('✅ $displayName এর সাথে কানেক্ট হয়েছে!'),
-          backgroundColor: const Color(0xFF10B981),
+          backgroundColor: const Color(0xFF12B76A),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -203,12 +205,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(loc.tr('connect_your_device')),
-        centerTitle: true,
+        titleSpacing: 18,
+        title: const BrandWordmark(),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
           child: Form(
             key: _formKey,
             child: Column(
@@ -219,13 +221,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+                      color: const Color(0xFF1D6FF2).withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.qr_code_scanner,
                       size: 48,
-                      color: Color(0xFF6366F1),
+                      color: Color(0xFF1D6FF2),
                     ),
                   ),
                 ),
@@ -248,7 +250,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: Colors.white12),
                   ),
                   child: Row(
@@ -270,10 +272,10 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 // QR Scanner / Token Importer Button
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1),
+                    backgroundColor: const Color(0xFF1D6FF2),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                   ),
                   onPressed: _handleQrScan,
                   icon: const Icon(Icons.qr_code_scanner),
@@ -284,7 +286,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                   ),
                   onPressed: () {
                     setState(() => _isManual = !_isManual);
@@ -299,7 +301,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     decoration: InputDecoration(
                       labelText: loc.tr('merchant_id'),
                       prefixIcon: const Icon(Icons.business),
-                      border: const OutlineInputBorder(),
+                      
                     ),
                     validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                   ),
@@ -309,17 +311,24 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     decoration: InputDecoration(
                       labelText: loc.tr('business_name'),
                       prefixIcon: const Icon(Icons.store),
-                      border: const OutlineInputBorder(),
+                      
                     ),
                     validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _tokenCtrl,
+                    obscureText: _obscureToken,
+                    enableSuggestions: false,
+                    autocorrect: false,
                     decoration: InputDecoration(
                       labelText: loc.tr('pairing_token'),
                       prefixIcon: const Icon(Icons.vpn_key),
-                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscureToken ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        onPressed: () => setState(() => _obscureToken = !_obscureToken),
+                      ),
+                      
                     ),
                     validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                   ),
@@ -329,17 +338,17 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     decoration: InputDecoration(
                       labelText: loc.tr('backend_url'),
                       prefixIcon: const Icon(Icons.link),
-                      border: const OutlineInputBorder(),
+                      
                     ),
                     validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF10B981),
+                      backgroundColor: const Color(0xFF12B76A),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     onPressed: _submitPairing,
                     child: Text(loc.tr('connect_device_btn')),

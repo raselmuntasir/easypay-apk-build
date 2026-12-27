@@ -102,20 +102,18 @@ class TelemetryService {
     final endpoint = Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}${AppConfig.heartbeatEndpoint}');
 
     final payload = {
-      'device_token': token,
+      // AUD-021: Authenticate via Authorization: Bearer header only (never echo secret deviceToken in JSON body)
       'device_id': prefs.getString('zp_device_id') ?? '',
       'device_name': telemetry.deviceName.isNotEmpty ? telemetry.deviceName : (prefs.getString('zp_device_name') ?? ''),
       'device_model': telemetry.deviceModel,
       'android_version': telemetry.androidVersion,
       'app_version': AppConfig.appVersion,
       'battery_level': telemetry.batteryLevel,
+      'battery_temp': telemetry.batteryTemperature,
       'is_charging': telemetry.isCharging,
       'charger_type': telemetry.chargerType,
-      'battery_temperature': telemetry.batteryTemperature,
       'free_ram_mb': telemetry.freeRamMb,
-      'total_ram_mb': telemetry.totalRamMb,
       'sim_slots': telemetry.simSlots,
-      'timestamp': DateTime.now().toIso8601String(),
     };
 
     try {
